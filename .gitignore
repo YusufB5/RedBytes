@@ -1,0 +1,33 @@
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+
+# ASCILINE binary video formats
+*.ascf
+
+# Video & Media files (too large for GitHub)
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.flv
+videos/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Extracted output artifacts
+EXTRACTED_*
+
+# Node modules
+node_modules/
