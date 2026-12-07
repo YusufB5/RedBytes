@@ -3,6 +3,7 @@
 **Technical Whitepaper — RedBytes Research Laboratory**  
 **Author:** YusufB5 (RedBytes Research)  
 **Date:** December 2026  
+**DOI:** `10.5281/zenodo.24954610` ([https://doi.org/10.5281/zenodo.24954610](https://doi.org/10.5281/zenodo.24954610))  
 **Repository:** `RedBytes` (`engine.py`, `codec.py`, `stream_server.py`, `app.js`, `benchmarks/run_benchmarks.py`)
 
 ---

@@ -1,6 +1,7 @@
 # RedBytes
 
 [![RedBytes CI](https://github.com/YusufB5/RedBytes/actions/workflows/ci.yml/badge.svg)](https://github.com/YusufB5/RedBytes/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24954610.svg)](https://doi.org/10.5281/zenodo.24954610)
 
 **Printable-Glyph Parity Modulation, Real-Time WebSocket Video Stream Steganography, Steganalysis, and Anti-Steganography Research Laboratory**
 
@@ -111,5 +112,22 @@ Open `http://127.0.0.1:8000` in your browser and click **Initialize Uplink**.
 
 ---
 
-### 5. Ethical Guidelines & License
+### 5. Citation
+If you use RedBytes, Character Camouflage (CC), or the benchmark suite in academic work, please cite:
+
+```bibtex
+@software{yusufb5_redbytes_2026,
+  author       = {YusufB5},
+  title        = {{RedBytes: Printable-Glyph Parity Modulation, Real-Time WebSocket Video Steganography, Steganalysis, and Anti-Steganography Research Lab}},
+  year         = 2026,
+  publisher    = {Zenodo},
+  version      = {v1.0.0},
+  doi          = {10.5281/zenodo.24954610},
+  url          = {https://doi.org/10.5281/zenodo.24954610}
+}
+```
+
+---
+
+### 6. Ethical Guidelines & License
 This repository and its accompanying papers are published strictly for academic research, education, and defensive security engineering. Deploying covert channels against systems without explicit written authorization is illegal. Distributed under the [MIT License](LICENSE).

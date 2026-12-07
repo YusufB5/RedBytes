@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use RedBytes or Character Camouflage (CC) in your research, please cite it using the metadata below."
+title: "RedBytes: Printable-Glyph Parity Modulation, Real-Time WebSocket Video Steganography, Steganalysis, and Anti-Steganography Research Lab"
+type: software
+authors:
+  - alias: "YusufB5"
+    affiliation: "RedBytes Research Laboratory"
+version: "v1.0.0"
+date-released: "2026-12-08"
+doi: "10.5281/zenodo.24954610"
+url: "https://github.com/YusufB5/RedBytes"
+repository-code: "https://github.com/YusufB5/RedBytes"
+license: MIT
+keywords:
+  - steganography
+  - covert-channel
+  - steganalysis
+  - anti-steganography
+  - websocket
+  - ascii-video
+  - cybersecurity-research
