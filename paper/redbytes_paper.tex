@@ -1,0 +1,224 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{balance}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black
+}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!8},
+    keywordstyle=\color{blue!70!black}\bfseries,
+    commentstyle=\color{green!40!black}
+}
+
+\title{\textbf{Printable-Glyph Parity Modulation: Real-Time Covert Channels, Steganalysis, and Defenses Over WebSocket Video Streams}}
+
+\author{
+    YusufB5 \\
+    \textit{RedBytes Research Laboratory} \\
+    \texttt{https://github.com/YusufB5/RedBytes}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Enterprise network defenses---including Web Application Firewalls (WAFs), Data Loss Prevention (DLP) systems, and Deep Packet Inspection (DPI) engines---primarily inspect either non-printing character anomalies (e.g., zero-width Unicode injection) or conventional binary/multimedia payloads (e.g., spatial pixel LSB steganography). In this paper, we introduce \textbf{RedBytes}, a reproducible research laboratory for real-time covert channels and fileless in-memory payload assembly over high-FPS WebSocket ASCII and pixel video streams. Our central contribution is \textbf{Character Camouflage (CC)}, a printable-glyph parity modulation scheme that embeds secret bits into the least significant bit of optical-density lookup table (LUT) indices across 46 adjacent, perceptually equivalent printable ASCII pairs (\texttt{0x20--0x7E}). Unlike pixel LSB steganography (\textbf{Ghost Pixels / GP}), CC survives lossy color quantization and conditional-replenishment video compression with \textbf{0.0000\% Bit Error Rate (BER)}; unlike \textbf{Zero-Width Unicode (ZW)} injection, CC emits strictly printable ASCII glyphs, bypassing Unicode sanitizers, clipboard strippers, and DLP regex filters. We further generalize the underlying primitive---\emph{equivalent optical/semantic-weight printable glyph parity}---beyond ASCII video to Terminal UIs, live log/telemetry streams, and Braille/Unicode graphics. Empirically, we evaluate Pair-of-Values (PoV) $\chi^2$ steganalysis, identify a compression-ratio side channel ($4.27\times$ clean vs.\ $3.11\times$ full-rate CC), show that homogeneous-background \textbf{Adaptive CC} restores PoV $\chi^2$ from $18.21$ to $6079.25$ while eliminating background flicker ($50.08\% \to 0.09\%$), and demonstrate sub-millisecond active countermeasures (\texttt{--defend}) that neutralize all channels at $<76\,\mu\text{s/frame}$.
+\end{abstract}
+
+\section{Introduction}
+Network security appliances such as WAFs, IDS/IPS, and DLP gateways are optimized to inspect discrete file transfers, structured HTTP requests, and known command-and-control (C2) protocols. Continuous, real-time multimedia and dynamic text streams carried over WebSockets remain a high-throughput blind spot: once a connection is classified as benign rendering traffic, per-frame content is rarely subjected to statistical steganalysis.
+
+Classical steganography over digital media largely divides into two camps with complementary weaknesses:
+\begin{enumerate}
+    \item \textbf{Spatial Pixel LSB Steganography}~\cite{fridrich2009steganography} achieves high raw capacity (multiple Mbps in uncompressed video) but is completely destroyed by lossy video transcoding and cannot traverse plain-text or clipboard boundaries.
+    \item \textbf{Zero-Width Unicode Steganography}~\cite{taleby2018unicode} embeds bits into invisible formatting code points (\texttt{U+200B}, \texttt{U+200C}), traversing text fields easily but suffering from $24\times$ UTF-8 wire expansion and trivial neutralization by modern WAFs, chat clients, and DOM sanitizers.
+\end{enumerate}
+
+To study the intersection of these domains, we designed and implemented \textbf{RedBytes}, an open-source WebSocket ASCII/pixel video streaming laboratory combining three covert channels---Ghost Pixels (GP), Zero-Width (ZW), and our primary contribution, \textbf{Character Camouflage (CC)}---with a browser-side fileless in-memory assembler (\texttt{Uint8Array} $\to$ \texttt{Blob}) and active anti-steganography defenses (\texttt{--defend}).
+
+\subsection*{Contributions}
+\begin{itemize}
+    \item \textbf{Character Camouflage (CC):} Formalization of optical-density LUT parity modulation over 92 printable ASCII glyphs ($46$ parity pairs), achieving $41.02\text{ KB/s}$ ($0.336\text{ Mbps}$) at $30\text{ FPS}$ on a $200\times 56$ grid with $0.120\text{ ms/frame}$ encode latency.
+    \item \textbf{Codec Resilience \& Side-Channel Analysis:} Empirical verification that CC achieves $0.0000\%$ BER across all lossy-color tolerance tiers ($\tau \in \{0, 4, 8, 16\}$) of RedBytes' adaptive \texttt{RAW/ZLIB/DELTA} codec, while revealing a measurable compression-ratio side channel ($+36.99\%$ wire inflation at full capacity vs.\ $+4.98\%$ at sparse $128\text{ B/frame}$).
+    \item \textbf{Steganalysis \& Adaptive Embedding:} Quantitative PoV $\chi^2$ and temporal-flicker evaluation comparing Naive CC against background-skipping \textbf{Adaptive CC}, demonstrating how skipping homogeneous cells ($\text{idx} \le 1$) eliminates visual flicker ($0.09\%$) and recovers $92.2\%$ of clean PoV $\chi^2$ statistics while retaining $45.1\%$ capacity.
+    \item \textbf{Surface Generalization \& Defenses:} Analysis of how printable-glyph parity generalizes to TUIs, observability logs, and Braille/Unicode graphics, paired with reproducible server/proxy countermeasures achieving $\approx 50\%$ BER neutralization in $59.4\text{--}75.8\,\mu\text{s/frame}$.
+\end{itemize}
+
+\section{System Architecture and Threat Model}
+
+\subsection{Architecture}
+RedBytes comprises four tightly coupled components:
+\begin{itemize}
+    \item \texttt{engine.py}: OpenCV-based \texttt{VideoDecoder} and optical-density \texttt{AsciiMapper} mapping 8-bit luminance $g \in [0, 255]$ onto a synchronized 92-character LUT $\mathcal{L}$.
+    \item \texttt{stream\_server.py}: Asynchronous FastAPI/WebSocket server offloading frame decode, steganographic modulation, optional anti-stego neutralization (\texttt{--defend}), and codec compression to a worker thread pool.
+    \item \texttt{codec.py} / \texttt{codec.js}: Adaptive per-frame codec selecting the minimum wire encoding among \texttt{RAW} (tag~0), \texttt{ZLIB} (tag~1, level~3), and conditional-replenishment \texttt{DELTA} (tag~2). Crucially, for 4-byte ASCII color cells \texttt{[char, R, G, B]}, color drift within $\tau$ is suppressed while channel~0 (\texttt{char}) is always transmitted \emph{bit-exact}.
+    \item \texttt{app.js}: HTML5 Canvas renderer paired with an aligned, transparent \texttt{<pre>} selection layer and an incremental in-memory steganography extractor that preserves bit alignment even across A/V-sync frame drops.
+\end{itemize}
+
+\subsection{Threat Model}
+We consider an adversary operating a WebSocket streaming server (or compromising a legitimate media/text stream) to establish either (i) a covert server-to-client C2 channel, (ii) fileless in-memory payload delivery bypassing disk-based AV/EDR (akin to HTML smuggling~\cite{mitre2023smuggling}), or (iii) clipboard-assisted exfiltration across DLP-monitored boundaries. The defender operates a perimeter WAF, DLP, or TLS-inspecting proxy capable of inspecting and transforming HTTP/WebSocket traffic.
+
+\subsection{Framing Protocol}
+All channels encapsulate payloads using a self-delimiting header:
+\begin{equation}
+    \mathcal{M} = \mathrm{UTF8}(\text{filename}) \parallel \texttt{|} \parallel \mathrm{UTF8}(\text{size}) \parallel \texttt{|} \parallel \mathcal{P}.
+\end{equation}
+Given per-frame bit capacity $C = R \times W$ and total bitstream length $L = 8|\mathcal{M}|$, the server partitions $\mathcal{M}$ into $K = \lceil L / C \rceil$ slices and embeds slice $f_i \bmod K$ into frame $f_i$, guaranteeing clean header realignment on every cycle. Upon completing $|\mathcal{P}|$ bytes in RAM, \texttt{app.js} constructs a \texttt{Blob} and triggers an in-memory object download (\texttt{URL.createObjectURL}) without writing intermediate artifacts to disk.
+
+\section{Covert Channel Formulations}
+
+\subsection{Character Camouflage (CC)}
+Let $\mathcal{L} = (c_0, c_1, \dots, c_{N-1})$ be the optical-density ordered printable ASCII palette of even length $N = 92$ (spanning \texttt{0x20} space to \texttt{@}). Each grayscale pixel $g_j \in [0, 255]$ maps to index:
+\begin{equation}
+    i_j = \left\lfloor \frac{g_j (N - 1)}{255} \right\rfloor \in \{0, \dots, 91\}.
+\end{equation}
+To embed secret bit $b_j \in \{0, 1\}$, CC modulates index parity:
+\begin{equation}
+    i'_j = (i_j \mathbin{\&} \texttt{0xFE}) \mid b_j, \qquad c'_j = \mathcal{L}[i'_j].
+\end{equation}
+Because $N$ is even, $i'_j \in [0, 91]$ is invariant and $|i'_j - i_j| \le 1$, bounding per-cell optical-density perturbation to $\le 1/91 \approx 1.1\%$. The receiver maintains the inverse table $\mathcal{L}^{-1}$ (\texttt{STEGO\_LUT\_MAP}) and recovers $b_j = \mathcal{L}^{-1}(c'_j) \mathbin{\&} 1$.
+
+\subsection{Comparative Baselines: GP and ZW}
+\begin{itemize}
+    \item \textbf{Ghost Pixels (GP):} Modulates the Blue-channel LSB of uncompressed BGR pixel frames: $B'_j = (B_j \mathbin{\&} \texttt{0xFE}) \mid b_j$, leveraging reduced human visual acuity for short-wavelength blue light.
+    \item \textbf{Zero-Width (ZW):} Maps $0 \mapsto \texttt{U+200C}$ (ZWNJ) and $1 \mapsto \texttt{U+200B}$ (ZWSP), appended to monochrome ASCII text frames and extracted offline via \texttt{decode\_zw.py}.
+\end{itemize}
+
+\section{Generalization Beyond ASCII Video}
+A central takeaway of this study is that while continuous 30~FPS ASCII video is a niche carrier susceptible to network behavioral anomaly detection (NDR/UEBA), the underlying mechanism---\emph{equivalent optical or semantic-weight printable glyph parity}---is carrier-agnostic. It generalizes directly to ubiquitous enterprise text surfaces:
+\begin{enumerate}
+    \item \textbf{Terminal UIs (TUIs):} Live SSH/web terminal interfaces (progress bars, sparklines, borders) using paired printable glyphs (e.g., \texttt{\#}/\texttt{=}, \texttt{\%}/\texttt{\&}).
+    \item \textbf{Live Log \& Telemetry Streams:} High-volume structured logs and metric tables where interchangeable formatting tokens or rounding-equivalent delimiters traverse SIEM/DLP pipelines unflagged.
+    \item \textbf{Braille \& Unicode Block Plots:} Monitoring tools rendering \texttt{U+2800--U+28FF} Braille charts where single-dot parity flips are visually imperceptible.
+\end{enumerate}
+Because output remains valid, printable text with no control code points or binary attachments, conventional WAF, DLP, and Unicode sanitizer architectures are fundamentally blind to this class of covert channel.
+
+\section{Experimental Evaluation}
+All experiments were executed reproducibly via \texttt{benchmarks/run\_benchmarks.py} on a deterministic $640\times 360$, $24\text{ FPS}$ test sequence combining textured motion and homogeneous dark background bands.
+
+\subsection{Capacity, Throughput, and Encode Latency}
+Table~\ref{tab:capacity} summarizes covert bandwidth and encoding overhead across GP, CC, and ZW. CC encodes a $200\times 56$ frame in $0.120\text{ ms}$ ($<0.4\%$ of a $33.3\text{ ms}$ frame budget at $30\text{ FPS}$), outperforming ZW string assembly by $21\times$ while delivering $41.02\text{ KB/s}$ ($0.336\text{ Mbps}$).
+
+\begin{table}[t]
+\centering
+\caption{Per-frame capacity, 30~FPS covert throughput, and encode latency (mean / p95 over 60 frames).}
+\label{tab:capacity}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Mode (Grid)} & \textbf{Cap. (B/f)} & \textbf{30 FPS BW} & \textbf{Mean (ms)} & \textbf{p95 (ms)} \\
+\midrule
+GP ($450\times 253$) & 14,231.25 & 416.93 KB/s & 0.210 & 0.280 \\
+CC ($200\times 56$)  & 1,400.00  & 41.02 KB/s  & 0.120 & 0.168 \\
+CC ($160\times 45$)  & 900.00    & 26.37 KB/s  & 0.096 & 0.155 \\
+ZW ($200\times 56$)  & 1,024.00  & 30.00 KB/s  & 2.575 & 2.707 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Codec Survival and Compression Side Channel}
+Table~\ref{tab:codec} evaluates CC under \texttt{codec.py} across all lossy-color tolerance tiers ($\tau \in \{0, 4, 8, 16\}$) at $24\text{ FPS}$ ($1050.09\text{ KB/s}$ raw). CC maintains \textbf{0.0000\% BER} in every configuration because channel~0 is preserved bit-exact. However, full-rate CC ($1400\text{ B/frame}$) introduces high-entropy character transitions that reduce compression from $4.27\times$ to $3.11\times$ ($+36.99\%$ wire inflation), exposing a traffic-level compression side channel; sparse CC ($128\text{ B/frame}$) limits inflation to $+4.98\%$.
+
+\begin{table}[t]
+\centering
+\caption{Adaptive codec (\texttt{codec.py}) wire rate, compression ratio, and CC BER across $\tau \in \{0,4,8,16\}$ (96 frames, 24~FPS).}
+\label{tab:codec}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Regime} & \textbf{Wire (KB/s)} & \textbf{Ratio} & \textbf{$\Delta$ Wire} & \textbf{CC BER} \\
+\midrule
+Clean (no stego)       & 246.11 & $4.27\times$ & ---      & --- \\
+Sparse CC (128 B/f)    & 258.36 & $4.06\times$ & $+4.98\%$  & \textbf{0.0000\%} \\
+Full CC (1,400 B/f)    & 337.15 & $3.11\times$ & $+36.99\%$ & \textbf{0.0000\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{PoV $\chi^2$ Steganalysis and Adaptive CC}
+Following Westfeld and Pfitzmann~\cite{westfeld1999attacks}, we compute the Pair-of-Values (PoV) $\chi^2$ statistic over the 46 adjacent LUT pairs $(2k, 2k+1)$ alongside static-background cell corruption and temporal flicker (Table~\ref{tab:stego}). Naive sequential CC equalizes even/odd pair frequencies, collapsing PoV $\chi^2$ by $99.7\%$ ($6591.87 \to 18.21$) and flipping $50.08\%$ of static background cells (\texttt{' '} $\leftrightarrow$ \texttt{'`'}). By skipping homogeneous background cells ($\text{idx} \le 1$), \textbf{Adaptive CC} restores PoV $\chi^2$ to $6079.25$ ($92.2\%$ of clean), reduces background flicker to $0.09\%$ (identical to clean), halves luminance MAE ($0.550\% \to 0.248\%$), and retains $45.1\%$ capacity ($630.71\text{ B/frame}$).
+
+\begin{table}[t]
+\centering
+\caption{Steganalysis metrics (60 frames, $200\times 56$ grid): Clean vs.\ Naive CC vs.\ Adaptive CC ($\text{idx} > 1$).}
+\label{tab:stego}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Mode} & \textbf{PoV $\chi^2$} & \textbf{BG Flicker} & \textbf{Lum.\ MAE} & \textbf{Cap. (B/f)} \\
+\midrule
+Clean       & 6,591.87 & 0.09\%  & 0.000\% & 0.00 \\
+Naive CC    & 18.21    & 50.08\% & 0.550\% & 1,400.00 \\
+Adaptive CC & \textbf{6,079.25} & \textbf{0.09\%} & \textbf{0.248\%} & 630.71 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Anti-Steganography Countermeasures (\texttt{--defend})}
+Table~\ref{tab:defend} measures RedBytes' active defenses. Both Blue-channel LSB masking (\texttt{\& 0xFE}) and CC 1-bit random parity jitter drive receiver BER to $\approx 50\%$ (complete header destruction) in under $76\,\mu\text{s/frame}$, while Unicode regex sanitization removes $100\%$ of ZW payload bits in $1.14\text{ ms/frame}$.
+
+\begin{table}[t]
+\centering
+\caption{Active defense (\texttt{--defend}) effectiveness and per-frame latency overhead (50 frames).}
+\label{tab:defend}
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Countermeasure} & \textbf{Resulting BER / Strip} & \textbf{Overhead} & \textbf{Header} \\
+\midrule
+GP LSB Masking      & 49.99\% BER & $75.8\,\mu\text{s}$    & Destroyed \\
+CC Parity Jitter    & 50.06\% BER & $59.4\,\mu\text{s}$    & Destroyed \\
+ZW Unicode Strip    & 100.0\% Removed & $1,143.4\,\mu\text{s}$ & Destroyed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Related Work}
+Spatial-domain LSB steganography and PoV $\chi^2$ steganalysis have been extensively studied for static images~\cite{westfeld1999attacks,fridrich2009steganography}. Network covert channels over multimedia and VoIP/streaming protocols are surveyed by Mazurczyk and Caviglione~\cite{mazurczyk2015information}. Text-based zero-width Unicode channels~\cite{taleby2018unicode} and browser-side HTML smuggling~\cite{mitre2023smuggling} are well-documented in offensive security literature. RedBytes extends these lines of work by uniting real-time WebSocket ASCII rendering, codec-resilient printable-glyph parity modulation, and sub-millisecond active parity jitter defenses in a single reproducible testbed.
+
+\section{Ethical Considerations and Reproducibility}
+This research is conducted strictly for academic study and defensive security engineering. All experiments use benign synthetic payloads, and every covert channel is paired with an implemented, low-overhead countermeasure (\texttt{--defend}). The complete source code and benchmark harness (\texttt{benchmarks/run\_benchmarks.py}) are publicly available to enable independent verification.
+
+\section{Conclusion}
+We presented RedBytes and formalized \textbf{Character Camouflage (CC)}, demonstrating that printable-glyph parity modulation delivers high-throughput, codec-resilient, sanitizer-evading covert channels over real-time WebSocket streams. While naive embedding is exposed by PoV $\chi^2$ steganalysis and static-background flicker, adaptive non-background embedding closes both detection gaps while retaining $45.1\%$ capacity. Crucially, because equivalent-weight printable glyph parity generalizes to TUIs, logs, and Braille/Unicode graphics, defenders should prioritize proactive, low-cost active sanitization---such as $59.4\,\mu\text{s/frame}$ parity jitter---over signature-based inspection alone.
+
+\balance
+\begin{thebibliography}{9}
+
+\bibitem{fridrich2009steganography}
+J.~Fridrich, \emph{Steganography in Digital Media: Principles, Algorithms, and Applications}. Cambridge University Press, 2009.
+
+\bibitem{westfeld1999attacks}
+A.~Westfeld and A.~Pfitzmann, ``Attacks on steganographic systems,'' in \emph{Proc.\ Int.\ Workshop on Information Hiding (IH)}, LNCS 1768, pp.~61--76, 1999.
+
+\bibitem{mazurczyk2015information}
+W.~Mazurczyk and L.~Caviglione, ``Information hiding as a challenge for malware detection,'' \emph{IEEE Security \& Privacy}, vol.~13, no.~2, pp.~89--93, 2015.
+
+\bibitem{taleby2018unicode}
+M.~Taleby Ahvanooey, Q.~Li, J.~Hou, A.~R. Rajput, and Y.~Chen, ``Modern text hiding, text steganalysis, and applications: A comparative analysis,'' \emph{Entropy}, vol.~21, no.~4, p.~355, 2019.
+
+\bibitem{mitre2023smuggling}
+MITRE ATT\&CK, ``Obfuscated Files or Information: HTML Smuggling (T1027.006),'' 2023. [Online]. Available: \url{https://attack.mitre.org/techniques/T1027/006/}
+
+\end{thebibliography}
+
+\end{document}

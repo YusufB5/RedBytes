@@ -1,0 +1,242 @@
+{
+  "exp1_capacity_and_latency": {
+    "GP_450x253": {
+      "technique": "GP",
+      "grid": "450x253",
+      "capacity_bytes_per_frame": 14231.25,
+      "throughput_30fps_KB_s": 416.93,
+      "throughput_30fps_Mbps": 3.416,
+      "mean_encode_ms": 0.21,
+      "p95_encode_ms": 0.28
+    },
+    "CC_200x56": {
+      "technique": "CC",
+      "grid": "200x56",
+      "capacity_bytes_per_frame": 1400.0,
+      "throughput_30fps_KB_s": 41.02,
+      "throughput_30fps_Mbps": 0.336,
+      "mean_encode_ms": 0.12,
+      "p95_encode_ms": 0.168
+    },
+    "CC_160x45": {
+      "technique": "CC",
+      "grid": "160x45",
+      "capacity_bytes_per_frame": 900.0,
+      "throughput_30fps_KB_s": 26.37,
+      "throughput_30fps_Mbps": 0.216,
+      "mean_encode_ms": 0.096,
+      "p95_encode_ms": 0.155
+    },
+    "ZW_200x56_1KB": {
+      "technique": "ZW",
+      "grid": "200x56",
+      "capacity_bytes_per_frame": 1024.0,
+      "throughput_30fps_KB_s": 30.0,
+      "throughput_30fps_Mbps": 0.246,
+      "mean_encode_ms": 2.575,
+      "p95_encode_ms": 2.707
+    }
+  },
+  "exp2_codec_survival": {
+    "clean": {
+      "lossless": {
+        "tolerance": 0,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 246.11,
+        "compression_ratio": 4.27,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "high": {
+        "tolerance": 4,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 246.11,
+        "compression_ratio": 4.27,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "balanced": {
+        "tolerance": 8,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 246.11,
+        "compression_ratio": 4.27,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "low": {
+        "tolerance": 16,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 246.11,
+        "compression_ratio": 4.27,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      }
+    },
+    "sparse_cc_128B": {
+      "lossless": {
+        "tolerance": 0,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 258.36,
+        "compression_ratio": 4.06,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "high": {
+        "tolerance": 4,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 258.36,
+        "compression_ratio": 4.06,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "balanced": {
+        "tolerance": 8,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 258.36,
+        "compression_ratio": 4.06,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "low": {
+        "tolerance": 16,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 258.36,
+        "compression_ratio": 4.06,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      }
+    },
+    "full_cc_1400B": {
+      "lossless": {
+        "tolerance": 0,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 337.15,
+        "compression_ratio": 3.11,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "high": {
+        "tolerance": 4,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 337.15,
+        "compression_ratio": 3.11,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "balanced": {
+        "tolerance": 8,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 337.15,
+        "compression_ratio": 3.11,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      },
+      "low": {
+        "tolerance": 16,
+        "raw_KB_s_at_24fps": 1050.09,
+        "wire_KB_s_at_24fps": 337.15,
+        "compression_ratio": 3.11,
+        "cc_ber": 0.0,
+        "rgb_psnr_db": "inf",
+        "frame_tags": {
+          "RAW": 0,
+          "ZLIB": 96,
+          "DELTA": 0
+        }
+      }
+    }
+  },
+  "exp3_steganalysis_and_adaptive_cc": {
+    "clean": {
+      "mean_pov_chi2": 6591.87,
+      "bg_temporal_flicker_pct": 0.09
+    },
+    "naive_cc": {
+      "mean_pov_chi2": 18.21,
+      "bg_cell_corruption_pct": 50.05,
+      "bg_temporal_flicker_pct": 50.08,
+      "luminance_mae_pct": 0.55,
+      "capacity_bytes_per_frame": 1400.0
+    },
+    "adaptive_cc": {
+      "mean_pov_chi2": 6079.25,
+      "bg_cell_corruption_pct": 0.0,
+      "bg_temporal_flicker_pct": 0.09,
+      "luminance_mae_pct": 0.248,
+      "mean_capacity_bytes_per_frame": 630.71,
+      "capacity_retention_pct": 45.1
+    }
+  },
+  "exp4_defend_countermeasures": {
+    "GP_lsb_masking": {
+      "mean_ber": 0.4999,
+      "mean_overhead_us": 75.8,
+      "header_destroyed": true
+    },
+    "CC_parity_jitter": {
+      "mean_ber": 0.5006,
+      "mean_overhead_us": 59.4,
+      "header_destroyed": true
+    },
+    "ZW_unicode_strip": {
+      "surviving_bits": 0,
+      "removal_rate_pct": 100.0,
+      "mean_overhead_us": 1143.4
+    }
+  }
+}

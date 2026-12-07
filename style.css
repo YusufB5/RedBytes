@@ -1,5 +1,5 @@
 /* 
-   ASCILINE ENGINE - Minimal Blog Theme
+   REDBYTES LAB - Minimal Research Theme
    =========================================
    Pure, performant, zero-decoration.
 */
@@ -113,7 +113,7 @@ body {
 /* ── PLAYER CONTAINER ──────────────── */
 #player-container {
     position: relative;
-    background: transparent;
+    background: var(--player-bg);
     border-radius: 4px;
     width: 100%;
     max-width: 860px;
@@ -121,7 +121,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: visible;
+    overflow: hidden;
     border: 1px solid #333;
 }
 

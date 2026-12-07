@@ -1,5 +1,5 @@
 """
-codec.py — Adaptive per-frame codec for ASCILINE's binary WebSocket stream.
+codec.py — Adaptive per-frame codec for RedBytes' binary WebSocket stream.
 
 Wire format (one message per frame):
     [4 bytes: frame_index, big-endian uint32]

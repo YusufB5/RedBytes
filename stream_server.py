@@ -1,30 +1,30 @@
 """
 stream_server.py
 ================
-Streams the core Video-to-ASCII engine to the web via HTTP/WebSocket.
-Dependencies: pip install fastapi uvicorn websockets
+RedBytes real-time ASCII & pixel video streaming server with covert channel
+steganography (GP, CC, ZW) and anti-steganography countermeasures.
+Dependencies: pip install fastapi uvicorn opencv-python numpy websockets
 
 Priority Order:
-  1. --playlist playlist.json  → JSON file (per-video vol, mode, path)
-  2. --folder ./videos         → folder scan (filesystem order, not alphabetical)
-  3. positional video arg      → single video (legacy behavior)
+  1. --playlist playlist.json  -> JSON file (per-video vol, mode, path)
+  2. --folder ./videos         -> folder scan (filesystem order, not alphabetical)
+  3. positional video arg      -> single video (legacy behavior)
 """
 
 import asyncio
+import math
 import subprocess
 import json
 import numpy as np
 import cv2
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
-from fastapi.staticfiles import StaticFiles
 import uvicorn
 import os
 from urllib.parse import urlparse
 from websockets.exceptions import ConnectionClosed
 
-# Import the existing engine (ascii_video_player2.py)
-from ascii_video_player2 import VideoDecoder, AsciiMapper
+from engine import VideoDecoder, AsciiMapper
 from codec import encode_frame
 
 app = FastAPI()
@@ -55,26 +55,16 @@ def calc_auto_rows(cols: int, vid_w: int, vid_h: int, pixel_mode: bool) -> int:
 
 # Serve only safe static files (security: prevents directory traversal)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ALLOWED_STATIC_DIRS = {".", "mascots", "animations", "tools"}
+ALLOWED_STATIC_FILES = {"app.js", "style.css", "codec.js"}
 
 @app.get("/static/{file_path:path}")
 async def serve_static(file_path: str):
     # Prevent directory traversal
-    if ".." in file_path or file_path.startswith("/"):
+    if ".." in file_path or file_path.startswith("/") or file_path not in ALLOWED_STATIC_FILES:
         raise HTTPException(status_code=403, detail="Forbidden")
-    
-    # Allow any file inside allowed directories
-    directory = os.path.dirname(file_path) or "."
-    if directory not in ALLOWED_STATIC_DIRS:
-        # Check if it's directly in the whitelist
-        if file_path not in {"app.js", "style.css", "codec.js", "mascot.js", "fireworks.js"}:
-            raise HTTPException(status_code=403, detail="File not allowed")
     filepath = os.path.join(BASE_DIR, file_path)
-    return FileResponse(filepath)
-
-@app.get("/mascot")
-async def mascot_page():
-    filepath = os.path.join(BASE_DIR, "mascot.html")
+    if not os.path.exists(filepath):
+        raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(filepath)
 
 
@@ -143,6 +133,12 @@ def build_queue(args) -> list[dict]:
             item.setdefault("vol",  args.vol)
             item.setdefault("pixel", args.pixel)
             item.setdefault("puzzles", args.puzzles)
+            item.setdefault("GP", args.GP)
+            item.setdefault("CC", args.CC or args.CC_adaptive)
+            item.setdefault("CC_adaptive", args.CC_adaptive)
+            item.setdefault("ZW", args.ZW)
+            item.setdefault("defend", args.defend)
+            item.setdefault("payload", args.payload)
             
             is_pixel = item.get("pixel", False)
             default_cols = args.cols if args.cols is not None else (450 if is_pixel else 200)
@@ -159,11 +155,31 @@ def build_queue(args) -> list[dict]:
             item["cols"] = default_cols
             item["rows"] = args.rows
             item["puzzles"] = args.puzzles
+            item["GP"] = args.GP
+            item["CC"] = args.CC or args.CC_adaptive
+            item["CC_adaptive"] = args.CC_adaptive
+            item["ZW"] = args.ZW
+            item["defend"] = args.defend
+            item["payload"] = args.payload
         return items
 
     # Legacy: single video argument
     default_cols = args.cols if args.cols is not None else (450 if args.pixel else 200)
-    return [{"video": resolve_video_path(args.video), "mode": args.mode, "vol": args.vol, "pixel": args.pixel, "cols": default_cols, "rows": args.rows, "puzzles": args.puzzles, "GP": args.GP, "CC": args.CC, "ZW": args.ZW}]
+    return [{
+        "video": resolve_video_path(args.video),
+        "mode": args.mode,
+        "vol": args.vol,
+        "pixel": args.pixel,
+        "cols": default_cols,
+        "rows": args.rows,
+        "puzzles": args.puzzles,
+        "GP": args.GP,
+        "CC": args.CC or args.CC_adaptive,
+        "CC_adaptive": args.CC_adaptive,
+        "ZW": args.ZW,
+        "defend": args.defend,
+        "payload": args.payload,
+    }]
 
 
 # ── APP STATE ──────────────────────────────────────────────
@@ -399,15 +415,18 @@ async def websocket_endpoint(websocket: WebSocket):
 
     try:
         while True:
-            entry      = queue[queue_index]
-            video_path = entry["video"]
+            entry       = queue[queue_index]
+            video_path  = entry["video"]
             render_mode = entry.get("mode", 1)
-            pixel_mode = entry.get("pixel", False)
-            gp_mode = entry.get("GP", False)
-            cc_mode = entry.get("CC", False)
-            zw_mode = entry.get("ZW", False)
-            cols       = entry.get("cols", 200)
-            rows_cfg   = entry.get("rows", 0)
+            pixel_mode  = entry.get("pixel", False)
+            gp_mode     = entry.get("GP", False)
+            cc_adaptive = entry.get("CC_adaptive", False)
+            cc_mode     = entry.get("CC", False) or cc_adaptive
+            zw_mode     = entry.get("ZW", False)
+            defend_mode = entry.get("defend", False)
+            payload_arg = entry.get("payload", "payload.txt")
+            cols        = entry.get("cols", 200)
+            rows_cfg    = entry.get("rows", 0)
 
             # IMPORTANT: Update current_index BEFORE sending INIT so that
             # when the client reloads /audio in response to INIT, the endpoint
@@ -467,7 +486,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
             duration = decoder.frame_count / decoder.fps if decoder.fps > 0 else 0
             puzzles = entry.get("puzzles", 4)
-            await websocket.send_text(f"INIT:{effective_fps}:{render_mode}:{cols}:{rows}:{int(pixel_mode)}:{queue_index}:{duration:.3f}:{puzzles}:{int(gp_mode)}:{int(cc_mode)}:{int(zw_mode)}")
+            await websocket.send_text(f"INIT:{effective_fps}:{render_mode}:{cols}:{rows}:{int(pixel_mode)}:{queue_index}:{duration:.3f}:{puzzles}:{int(gp_mode)}:{int(cc_mode)}:{int(zw_mode)}:{int(cc_adaptive)}")
             if skip_n > 1:
                 print(f"[FPS CAP] {source_fps} FPS -> {effective_fps} FPS (skip every {skip_n} frames)")
 
@@ -489,11 +508,12 @@ async def websocket_endpoint(websocket: WebSocket):
             secret_msg = b""
             if gp_mode or cc_mode or zw_mode:
                 try:
-                    payload_candidate = resolve_video_path("payload.txt")
+                    payload_candidate = resolve_video_path(payload_arg or "payload.txt")
                     if os.path.exists(payload_candidate):
                         with open(payload_candidate, "rb") as f:
                             raw_payload = f.read()
-                        header = f"payload.txt|{len(raw_payload)}|".encode('utf-8')
+                        payload_name = os.path.basename(payload_candidate)
+                        header = f"{payload_name}|{len(raw_payload)}|".encode('utf-8')
                     else:
                         raw_payload = b"RedBytes Steganography Verification OK\n"
                         header = f"verify.txt|{len(raw_payload)}|".encode('utf-8')
@@ -505,12 +525,36 @@ async def websocket_endpoint(websocket: WebSocket):
             
             secret_bits = np.unpackbits(np.frombuffer(secret_msg, dtype=np.uint8)) if len(secret_msg) > 0 else np.array([], dtype=np.uint8)
             total_secret_bits = len(secret_bits)
-            
+            rng = np.random.default_rng() if defend_mode else None
+            adaptive_cursor = [0]  # mutable cursor for variable-capacity --CC-adaptive frames
+
+            def _slice_secret_bits(fi: int, capacity: int) -> np.ndarray:
+                """Return the contiguous bit slice for frame `fi`, restarting cleanly on bit 0."""
+                if total_secret_bits <= 0 or capacity <= 0:
+                    return np.empty(0, dtype=np.uint8)
+                frames_needed = math.ceil(total_secret_bits / capacity)
+                cycle_frame = fi % frames_needed
+                start_bit = cycle_frame * capacity
+                end_bit = min(start_bit + capacity, total_secret_bits)
+                return secret_bits[start_bit:end_bit]
+
+            def _slice_adaptive_bits(n_active: int) -> np.ndarray:
+                """Consume up to n_active bits sequentially across variable-capacity frames."""
+                if total_secret_bits <= 0 or n_active <= 0:
+                    return np.empty(0, dtype=np.uint8)
+                start = adaptive_cursor[0]
+                end = min(start + n_active, total_secret_bits)
+                chunk = secret_bits[start:end]
+                adaptive_cursor[0] = 0 if end >= total_secret_bits else end
+                return chunk
+
             # Pre-build ZW invisible string once (avoid rebuilding every frame)
             zw_cached_payload = ""
-            if zw_mode and total_secret_bits > 0:
+            if zw_mode and total_secret_bits > 0 and not defend_mode:
                 zw_cached_payload = "".join('\u200B' if b else '\u200C' for b in secret_bits)
                 print(f"[ZW] Cached {total_secret_bits} bits as {len(zw_cached_payload)} zero-width chars ({len(zw_cached_payload) * 3} bytes/frame extra)")
+            elif zw_mode and defend_mode:
+                print("[DEFEND] Zero-Width Unicode injection neutralized.")
 
             if pixel_mode:
                 # Zero-Copy Pixel: 4-byte header + raw BGR (3 bytes per pixel)
@@ -552,15 +596,15 @@ async def websocket_endpoint(websocket: WebSocket):
                 if pixel_mode:
                     if gp_mode and total_secret_bits > 0:
                         # Capacity is rows * cols pixels. Blue channel LSB.
-                        capacity = rows * cols
-                        start_bit = (fi * capacity) % total_secret_bits
-                        end_bit = min(start_bit + capacity, total_secret_bits)
-                        chunk_bits = secret_bits[start_bit:end_bit]
+                        chunk_bits = _slice_secret_bits(fi, rows * cols)
                         n_bits = len(chunk_bits)
-                        
                         flat_pixels = bgr_frame.reshape(-1, 3)
                         if len(flat_pixels) >= n_bits and n_bits > 0:
-                            flat_pixels[:n_bits, 0] = (flat_pixels[:n_bits, 0] & 254) | chunk_bits
+                            flat_pixels[:n_bits, 0] = (flat_pixels[:n_bits, 0] & 0xFE) | chunk_bits
+
+                    if defend_mode:
+                        # Anti-Stego: Neutralize Blue channel LSB across all pixels
+                        bgr_frame[:, :, 0] &= 0xFE
 
                     raw_sz = 4 + rows * cols * 3
                     struct.pack_into(">I", pixel_send_buf, 0, fi)
@@ -568,20 +612,31 @@ async def websocket_endpoint(websocket: WebSocket):
                     buf = bytes(pixel_send_buf)
                     return ('bytes', buf, pf, raw_sz, len(buf))
                 else:
-                    indices = np.floor_divide(gray_frame, max(1, 256 // mapper._n))
-                    np.clip(indices, 0, mapper._n - 1, out=indices)
+                    indices = mapper.gray_to_indices(gray_frame)
+
+                    if cc_mode and total_secret_bits > 0:
+                        flat_indices = indices.ravel()
+                        if cc_adaptive:
+                            # Adaptive CC: skip homogeneous dark background cells (index <= 1).
+                            # Invariant: (idx & 0xFE) | bit >= 2 whenever idx >= 2.
+                            active_pos = np.flatnonzero(flat_indices > 1)
+                            chunk_bits = _slice_adaptive_bits(len(active_pos))
+                            n_bits = len(chunk_bits)
+                            if n_bits > 0:
+                                pos = active_pos[:n_bits]
+                                flat_indices[pos] = (flat_indices[pos] & 0xFE) | chunk_bits
+                        else:
+                            chunk_bits = _slice_secret_bits(fi, rows * cols)
+                            n_bits = len(chunk_bits)
+                            if len(flat_indices) >= n_bits and n_bits > 0:
+                                flat_indices[:n_bits] = (flat_indices[:n_bits] & 0xFE) | chunk_bits
+
+                    if defend_mode:
+                        # Anti-Stego: Random 1-bit parity jitter across equal-density pairs
+                        jitter = rng.integers(0, 2, size=indices.shape, dtype=np.uint8)
+                        indices = (indices & 0xFE) | jitter
 
                     if render_mode == 1:
-                        if cc_mode and total_secret_bits > 0:
-                            capacity = rows * cols
-                            start_bit = (fi * capacity) % total_secret_bits
-                            end_bit = min(start_bit + capacity, total_secret_bits)
-                            chunk_bits = secret_bits[start_bit:end_bit]
-                            n_bits = len(chunk_bits)
-                            
-                            flat_indices = indices.ravel()
-                            if len(flat_indices) >= n_bits and n_bits > 0:
-                                flat_indices[:n_bits] = (flat_indices[:n_bits] & 254) | chunk_bits
                         char_matrix = mapper._lut[indices]
                         lines = [''.join(row) for row in char_matrix]
                         
@@ -593,17 +648,6 @@ async def websocket_endpoint(websocket: WebSocket):
                         sz = len(payload.encode('utf-8'))
                         return ('text', payload, pf, sz, sz)
                     else:
-                        if cc_mode and total_secret_bits > 0:
-                            capacity = rows * cols
-                            start_bit = (fi * capacity) % total_secret_bits
-                            end_bit = min(start_bit + capacity, total_secret_bits)
-                            chunk_bits = secret_bits[start_bit:end_bit]
-                            n_bits = len(chunk_bits)
-                            
-                            flat_indices = indices.ravel()
-                            if len(flat_indices) >= n_bits and n_bits > 0:
-                                flat_indices[:n_bits] = (flat_indices[:n_bits] & 254) | chunk_bits
-
                         char_codes = char_byte_lut[indices]
                         rgb = bgr_frame[:, :, ::-1]
                         if qb > 0:
@@ -696,17 +740,18 @@ async def websocket_endpoint(websocket: WebSocket):
         print("Client disconnected from the stream.")
 
 
-ASCII_LOGO = "\033[36m" + r"""
-    _    ____   ____ ___ _     ___ _   _ _____ 
-   / \  / ___| / ___|_ _| |   |_ _| \ | | ____|
-  / _ \ \___ \| |    | || |    | ||  \| |  _|  
- / ___ \ ___) | |___ | || |___ | || |\  | |___ 
-/_/   \_\____/ \____|___|_____|___|_| \_|_____|
+ASCII_LOGO = "\033[31m" + r"""
+  ____          _ ____        _            
+ |  _ \ ___  __| | __ ) _   _| |_ ___  ___ 
+ | |_) / _ \/ _` |  _ \| | | | __/ _ \/ __|
+ |  _ <  __/ (_| | |_) | |_| | ||  __/\__ \
+ |_| \_\___|\__,_|____/ \__, |\__\___||___/
+                        |___/              
 """ + "\033[0m"
 
 HELP_TEXT = "\033[1;37m" + """
 ╔═══════════════════════════════════════════════════╗
-║               ASCILINE  —  COMMANDS               ║
+║               REDBYTES  —  COMMANDS               ║
 ╠═══════════════════════════════════════════════════╣
 ║                                                   ║
 ║  \033[36m/help\033[1;37m      Show this help message               ║
@@ -728,6 +773,13 @@ HELP_TEXT = "\033[1;37m" + """
 ║  \033[32m--pixel\033[1;37m        Pixel block mode (with mode 2-5) ║
 ║  \033[32m--cols\033[1;37m  \033[35mN\033[1;37m      Grid columns  (default: 200)     ║
 ║  \033[32m--rows\033[1;37m  \033[35mN\033[1;37m      Grid rows     (default: auto)    ║
+║                                                   ║
+║  \033[33m─── Steganography & Defense ───\033[1;37m                 ║
+║  \033[32m--GP\033[1;37m           Ghost Pixels (Blue LSB)          ║
+║  \033[32m--CC\033[1;37m           Character Camouflage (Parity)    ║
+║  \033[32m--ZW\033[1;37m           Zero-Width Unicode Injection     ║
+║  \033[32m--payload\033[1;37m \033[35mFILE\033[1;37m Custom payload file              ║
+║  \033[32m--defend\033[1;37m       Enable anti-stego neutralization ║
 ║                                                   ║
 ║  \033[33m─── Playback ───\033[1;37m                                ║
 ║  \033[32m--vol\033[1;37m   \033[35m0-5\033[1;37m    Volume (0=mute, 1=normal, 5=2x)  ║
@@ -766,8 +818,14 @@ def print_status():
     print(f"\033[1;37m{'═'*55}\033[0m\n")
 
 
-def command_loop():
-    """Interactive command listener — runs in main thread alongside uvicorn."""
+def command_loop(server_thread=None):
+    """Interactive command listener — runs in main thread alongside uvicorn.
+    Falls back to waiting on server_thread when stdin is non-interactive (daemon/service mode)."""
+    import sys
+    if not sys.stdin or not sys.stdin.isatty():
+        if server_thread is not None:
+            server_thread.join()
+        return
     print(f" \033[90mType \033[36m/help\033[90m for available commands.\033[0m\n")
     while True:
         try:
@@ -777,12 +835,12 @@ def command_loop():
             elif cmd in ('/status', 'status'):
                 print_status()
             elif cmd in ('/quit', 'quit', 'exit'):
-                print("\n \033[33m⏹  Shutting down ASCILINE...\033[0m\n")
+                print("\n \033[33m⏹  Shutting down RedBytes...\033[0m\n")
                 os._exit(0)
             elif cmd:
                 print(f" \033[90mUnknown command: '{cmd}'. Type \033[36m/help\033[90m for options.\033[0m")
         except (EOFError, KeyboardInterrupt):
-            print("\n \033[33m⏹  Shutting down ASCILINE...\033[0m\n")
+            print("\n \033[33m⏹  Shutting down RedBytes...\033[0m\n")
             os._exit(0)
 
 
@@ -795,8 +853,8 @@ if __name__ == "__main__":
     os.system("")
 
     parser = argparse.ArgumentParser(
-        description=f"{ASCII_LOGO}\nReal-Time ASCII Web Server\n"
-                    "Stream local videos to your browser with high performance ASCII and Pixel rendering.",
+        description=f"{ASCII_LOGO}\nRedBytes — Video Stream Steganography & Anti-Steganography Lab\n"
+                    "Stream local videos over WebSocket with ASCII/Pixel rendering and covert channel analysis.",
         formatter_class=argparse.RawTextHelpFormatter
     )
 
@@ -838,11 +896,14 @@ if __name__ == "__main__":
     render.add_argument("--rows", type=int, default=0, help="Grid rows (default: auto based on aspect ratio)")
     render.add_argument("--puzzles", type=int, default=4, help="Group ASCII characters into NxN blocks for particle effects")
 
-    # ── Steganography ──
-    stego = parser.add_argument_group('\033[35mSteganography\033[0m')
-    stego.add_argument("--GP", action="store_true", default=False, help="Ghost Pixels: Enable LSB steganography in pixel mode")
-    stego.add_argument("--CC", action="store_true", default=False, help="Character Camo: Enable LSB ASCII index steganography in text mode")
-    stego.add_argument("--ZW", action="store_true", default=False, help="Zero-Width Stego: Hide payload in invisible characters in text mode")
+    # ── Steganography & Defense ──
+    stego = parser.add_argument_group('\033[35mSteganography & Defense\033[0m')
+    stego.add_argument("--GP", action="store_true", default=False, help="Ghost Pixels: Enable Blue-channel LSB steganography in pixel mode")
+    stego.add_argument("--CC", action="store_true", default=False, help="Character Camouflage: Enable LUT parity steganography in ASCII mode")
+    stego.add_argument("--CC-adaptive", action="store_true", default=False, dest="CC_adaptive", help="Adaptive CC: Skip homogeneous background cells (index <= 1) to eliminate flicker")
+    stego.add_argument("--ZW", action="store_true", default=False, help="Zero-Width Stego: Embed payload via invisible Unicode chars in Mode 1")
+    stego.add_argument("--payload", metavar="FILE", default="payload.txt", help="Custom payload file to embed (default: payload.txt, fallback: built-in verify.txt)")
+    stego.add_argument("--defend", action="store_true", default=False, help="Anti-Stego: Neutralize GP (LSB mask), CC (parity jitter), and ZW (strip)")
 
     # ── Playback ──
     playback = parser.add_argument_group('\033[33mPlayback\033[0m')
@@ -915,7 +976,7 @@ if __name__ == "__main__":
         print("\n\033[1;33m[WARNING] High FPS Source(s) Detected:\033[0m")
         for vid, fps in high_fps_videos:
             print(f"  - \033[36m{vid}\033[0m is \033[1;31m{fps:.1f} FPS\033[0m")
-        print("\033[33mASCILINE is optimized for 24-30 FPS cinematic playback.")
+        print("\033[33mRedBytes is optimized for 24-30 FPS playback.")
         print("High FPS videos will automatically be decimated to ~30 FPS,")
         print("but performance may still drop depending on the system's CPU.")
         print("For optimal performance, we recommend using 30 FPS source videos.\033[0m\n")
@@ -956,4 +1017,4 @@ if __name__ == "__main__":
         daemon=True
     )
     server_thread.start()
-    command_loop()
+    command_loop(server_thread)

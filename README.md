@@ -1,223 +1,136 @@
 # RedBytes
 
-High-FPS Video Stream Steganography, Fileless Exfiltration, and Anti-Steganography Research Laboratory
+**Printable-Glyph Parity Modulation, Real-Time WebSocket Video Stream Steganography, Steganalysis, and Anti-Steganography Research Laboratory**
 
-[English](#english) | [Türkçe](#türkçe)
+[English](#english) | [Türkçe](#türkçe) | [Technical Whitepaper](paper/redbytes_whitepaper.md) | [LaTeX / arXiv Paper](paper/redbytes_paper.tex)
 
 ---
 
 <a name="english"></a>
 ## English
 
-### 1. Architectural Overview
-RedBytes is an applied cybersecurity research project and proof-of-concept (PoC) laboratory investigating covert data transmission, command-and-control (C2) communication, and fileless data exfiltration over high-speed WebSocket ASCII and pixel video streams.
+### 1. Overview
+**RedBytes** is an applied cybersecurity research project and reproducible proof-of-concept (PoC) laboratory investigating real-time covert channels, fileless in-memory payload delivery, steganalysis, and active anti-steganography defenses over high-FPS WebSocket ASCII and pixel video streams.
 
-Standard network security appliances, including Web Application Firewalls (WAF), Intrusion Detection Systems (IDS/IPS), and Deep Packet Inspection (DPI) engines, generally classify continuous video streams as benign multimedia traffic. RedBytes explores how arbitrary binary payloads can be modulated directly into the rendering layers of video frames, evading static detection while maintaining visual stream fidelity.
+Its primary research contribution is **Character Camouflage (CC)**—a printable-glyph parity modulation scheme that embeds binary payloads into the least significant bit of optical-density lookup table (LUT) indices across 46 perceptually equivalent printable ASCII pairs (`0x20–0x7E`), alongside comparative baselines **Ghost Pixels (GP)** and **Zero-Width Unicode (ZW)**. Because CC emits strictly printable ASCII glyphs and survives RedBytes' lossy-color / lossless-glyph adaptive WebSocket codec (`codec.py`) with **0.0000% BER**, it bypasses conventional Unicode sanitizers, clipboard strippers, and DLP regex filters.
 
-The laboratory investigates three distinct covert transmission techniques, analyzes client-side in-memory execution paths, and documents concrete defensive countermeasures (Anti-Steganography) to detect and neutralize each covert channel.
-
----
-
-### 2. Core Covert Transmission Techniques
-
-#### Technique 1: Ghost Pixels (GP) — Blue Channel Least Significant Bit (LSB) Modulation
-* **Underlying Principle:** The Human Visual System (HVS) possesses significantly lower spatial acuity and color sensitivity to short-wavelength blue light compared to green and red spectral bands. Consequently, flipping the least significant bit (LSB) of a pixel's blue component induces an imperceptible color shift (a luminance variance of 1/255, or approximately 0.39%).
-* **Encoding Mechanism:** During frame processing in OpenCV (where color channels are ordered as Blue-Green-Red / BGR), the frame is flattened, and the blue channel (index 0) of consecutive pixels is modulated:
-  ```python
-  # Encode secret bit into Blue channel LSB
-  flat_pixels[:n_bits, 0] = (flat_pixels[:n_bits, 0] & 0xFE) | chunk_bits
-  ```
-* **Bandwidth and Capacity:** The data capacity per frame is directly proportional to grid dimensions:
-  $$\text{Capacity per frame (bytes)} = \frac{\text{Columns} \times \text{Rows}}{8}$$
-  For a standard high-resolution grid of 500 columns by 200 rows operating at 30 frames per second (FPS), the theoretical covert bandwidth reaches:
-  $$\frac{500 \times 200 \times 30}{8} = 375{,}000 \text{ bytes/sec} \approx 3 Mbps$$
-* **Client-Side In-Memory Reassembly (Zero-Click Fileless Delivery):**
-  The browser runtime (`app.js`) intercepts the incoming video frame in `ImageData` format, iterates through the canvas pixel buffer, and extracts the blue component LSB:
-  ```javascript
-  const frameBits = [];
-  for (let i = 0; i < data.length / 4; i++) {
-      frameBits.push(data[i * 4 + 2] & 1); // Blue channel LSB
-  }
-  ```
-  Extracted bits are assembled into a linear byte stream. When the parser detects the structured header protocol (`FILENAME|SIZE|PAYLOAD`), the client reconstructs the binary object directly within RAM as a `Blob` and initiates an immediate in-memory download (`URL.createObjectURL(blob)`), bypassing local disk scanning utilities.
+```mermaid
+flowchart LR
+    V["Video Source"] --> D["engine.py (VideoDecoder + AsciiMapper)"]
+    D --> M["Covert Modulator (CC / Adaptive CC / GP / ZW)"]
+    M --> DEF{"--defend?"}
+    DEF -- "Yes" --> N["Anti-Stego Neutralizer (< 76 us/frame)"]
+    DEF -- "No" --> C["Adaptive Codec (RAW / ZLIB / DELTA)"]
+    N --> C
+    C -- "WebSocket" --> B["Browser Client (codec.js + app.js)"]
+    B --> E["In-Memory Extractor (Uint8Array -> Blob)"]
+```
 
 ---
 
-#### Technique 2: Zero-Width (ZW) Unicode Injection
-* **Underlying Principle:** Unicode standards define non-printing glyphs that occupy zero physical display width on graphical user interfaces and terminal emulators. RedBytes utilizes two distinct zero-width code points as binary representations:
-  * `U+200C` (Zero-Width Non-Joiner) $\rightarrow$ Binary `0`
-  * `U+200B` (Zero-Width Space) $\rightarrow$ Binary `1`
-* **Transmission Vector:** In text rendering mode (Mode 1), the server converts each video frame into ASCII characters and appends the zero-width character sequence to the frame payload. The user visualizes normal monochrome typography on their screen.
-* **Clipboard Exfiltration Attack Path:** When an end user selects and copies terminal or browser text (`Ctrl+C`), the invisible zero-width glyphs are copied alongside the visible text into the operating system clipboard buffer. When the text is pasted into an external communication platform (e.g., chat application, web form, email, or collaborative documentation), the embedded binary payload crosses the network perimeter undetected.
-* **Extraction Utility:** Payloads embedded in text are extracted and verified deterministically using `decode_zw.py`:
-  ```bash
-  python decode_zw.py samples/demo_zw_sample.txt
-  ```
+### 2. Covert Channels & Research Artifacts
+
+| Technique | CLI Flag | Carrier Surface | 30 FPS Throughput | Mean Encode | Survives Lossy Color Codec? |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **Character Camouflage (CC)** *(Novel)* | `--CC` | 92-glyph optical-density LUT parity (`200×56`) | **41.02 KB/s** (`0.336 Mbps`) | **0.120 ms** | **Yes (0.0000% BER)** |
+| **Adaptive CC** *(Novel)* | `--CC-adaptive` | Non-background cells (`idx > 1`), zero flicker | **~18.5 KB/s** (`45.1%` cap.) | **0.120 ms** | **Yes (0.0000% BER)** |
+| **Ghost Pixels (GP)** *(Baseline)* | `--pixel --GP` | Blue-channel LSB (`450×253` raw BGR) | **416.93 KB/s** (`3.416 Mbps`) | 0.210 ms | No (raw pixel only) |
+| **Zero-Width (ZW)** *(Baseline)* | `--mode 1 --ZW` | `U+200C`/`U+200B` appended to DOM text (`1 KB/f`) | **30.00 KB/s** (`0.246 Mbps`) | 2.575 ms | Text-only (stripped by WAFs) |
+
+#### Empirical Steganalysis & Defense Summary (`benchmarks/results.json`)
+- **Steganalysis (PoV $\chi^2$ & Background Flicker):** Naive CC collapses Pair-of-Values $\chi^2$ from `6591.87` (clean) to `18.21` and causes `50.08%` static-background flicker (`' '` ↔ ``'`'``). **Adaptive CC** (`--CC-adaptive`) restores PoV $\chi^2$ to `6079.25` and eliminates background flicker (`0.09%`, identical to clean).
+- **Codec Side Channel:** Full-rate CC reduces `codec.py` compression from `4.27×` (clean) to `3.11×` (`+36.99%` wire inflation), whereas sparse CC (`128 B/frame`) adds only `+4.98%`.
+- **Active Defenses (`--defend`):**
+  - GP Blue-channel LSB masking (`& 0xFE`): **49.99% BER** at **75.8 µs/frame**.
+  - CC 1-bit random parity jitter: **50.06% BER** at **59.4 µs/frame**.
+  - ZW Unicode regex sanitization: **100.0% removal** at **1.14 ms/frame**.
 
 ---
 
-#### Technique 3: Character Camouflage (CC) — Glyph Parity Modulation
-* **Underlying Principle:** In ASCII art rendering, characters are mapped according to perceived visual density (e.g., `@` and `%` represent dense regions, while `.` and `:` represent sparse regions). Character Camouflage organizes glyphs with equivalent or near-identical optical weights into parity pairs.
-* **Encoding Mechanism:**
-  Instead of altering colors, the server substitutes the selected character glyph based on the parity of the secret data bit without altering perceived grayscale luminance:
-  ```python
-  # Modulate glyph index parity in ASCII mode
-  flat_indices[:n_bits] = (flat_indices[:n_bits] & 0xFE) | chunk_bits
-  ```
-* **Extraction Mechanism:**
-  The receiving client uses a synchronized look-up table (`STEGO_LUT_MAP`) to extract the lowest bit of each character's ASCII code index, reconstructing the payload while displaying a visually coherent video.
+### 3. Repository Structure
+- `engine.py` — OpenCV `VideoDecoder` and 92-glyph `AsciiMapper`.
+- `stream_server.py` — FastAPI/WebSocket server with `--CC`, `--CC-adaptive`, `--GP`, `--ZW`, `--payload`, and `--defend`.
+- `codec.py` / `codec.js` — Lossy-color, lossless-glyph adaptive WebSocket codec (`RAW` / `ZLIB` / `DELTA`).
+- `app.js` / `index.html` / `style.css` — Browser renderer, invisible DOM selection layer, and in-memory `Blob` extractor.
+- `decode_zw.py` — Deterministic CLI extractor for clipboard Zero-Width payloads (`samples/demo_zw_sample.txt`).
+- `benchmarks/run_benchmarks.py` — Reproducible experimental benchmark suite (`benchmarks/results.json`).
+- `paper/redbytes_whitepaper.md` — Full technical whitepaper (Markdown).
+- `paper/redbytes_paper.tex` — arXiv-compatible two-column academic paper (LaTeX).
+- `docs/THREAT_MODEL_TR.md` — Threat model and defensive analysis (Turkish).
 
 ---
 
-### 3. Defensive Countermeasures (Anti-Steganography)
+### 4. Installation & Usage
 
-RedBytes demonstrates that every covert channel in this architecture can be effectively neutralized with high computational efficiency at the edge proxy, firewall, or client application layers:
-
-1. **Zero-Width Unicode Sanitization (Client / WAF Layer):**
-   Strip non-printable Unicode formatting glyphs before DOM rendering or clipboard serialization:
-   ```javascript
-   sanitizedText = rawText.replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
-   ```
-
-2. **Ghost Pixel LSB Neutralization (Server / Edge Proxy Layer):**
-   Enforce strict bitmasking on video frames prior to transmission, zeroing the least significant bit of color channels:
-   ```python
-   # Neutralize embedded LSB data across all pixels
-   frame[:, :, 0] = frame[:, :, 0] & 0xFE
-   ```
-
-3. **Character Camouflage Jitter (Server Layer):**
-   Introduce pseudorandom 1-bit perturbations across equal-density character sets during the tone-mapping phase, corrupting covert bit alignment into unrecoverable noise.
-
----
-
-### 4. Installation and Usage
-
-#### Prerequisites
-* Python 3.9 or higher
-* Modern web browser supporting HTML5 Canvas and WebSockets
-* Optional: FFmpeg (required for audio decoding and volume scaling)
-
-#### Setup
 ```bash
 git clone https://github.com/YusufB5/RedBytes.git
 cd RedBytes
-pip install fastapi uvicorn opencv-python numpy websockets
+pip install -r requirements.txt
 ```
 
-#### Launching the Streaming Server
-Run the streaming server with the desired steganographic modules enabled:
+#### Reproduce Paper Benchmarks
+Generates `videos/benchmark_scene.mp4` automatically and writes all experimental metrics to `benchmarks/results.json`:
+```bash
+python benchmarks/run_benchmarks.py
+```
 
-* **Ghost Pixels Mode (Pixel Stream):**
-  ```bash
-  python stream_server.py --pixel --mode 5 --cols 450 --GP
-  ```
+#### Run the Live Research Server
+```bash
+# Adaptive Character Camouflage (recommended — zero background flicker)
+python stream_server.py videos/benchmark_scene.mp4 --mode 3 --cols 200 --CC-adaptive --loop
 
-* **Character Camouflage Mode (ASCII Stream):**
-  ```bash
-  python stream_server.py --mode 2 --cols 220 --CC
-  ```
+# Standard Character Camouflage with custom payload
+python stream_server.py videos/benchmark_scene.mp4 --mode 3 --cols 200 --CC --payload my_secret.bin --loop
 
-* **Zero-Width Unicode Mode (DOM Text Stream):**
-  ```bash
-  python stream_server.py --mode 1 --cols 200 --ZW
-  ```
+# Ghost Pixels (Blue-channel LSB)
+python stream_server.py videos/benchmark_scene.mp4 --pixel --mode 5 --cols 450 --GP --loop
 
-Access the client interface at `http://localhost:8000`.
+# Zero-Width Unicode Mode + offline decoder test
+python stream_server.py videos/benchmark_scene.mp4 --mode 1 --cols 200 --ZW --loop
+python decode_zw.py samples/demo_zw_sample.txt
+
+# Enable active Anti-Steganography countermeasures on any mode
+python stream_server.py videos/benchmark_scene.mp4 --mode 3 --cols 200 --CC-adaptive --defend --loop
+```
+
+Open `http://127.0.0.1:8000` in your browser and click **Initialize Uplink**.
 
 ---
 
-### 5. Ethical Guidelines and Disclaimer
-This repository and its research materials are published strictly for educational, academic, and defensive security engineering purposes. Implementing or deploying unauthorized covert channels against systems without explicit written consent is illegal. The maintainers assume no liability for misuse of the methodologies or code provided herein.
+### 5. Ethical Guidelines & License
+This repository and its papers are published strictly for academic research, education, and defensive security engineering. Deploying covert channels against systems without explicit written authorization is illegal. Distributed under the [MIT License](LICENSE).
 
 ---
 
 <a name="türkçe"></a>
 ## Türkçe
 
-### 1. Mimari Genel Bakış
-RedBytes; yüksek hızlı WebSocket tabanlı ASCII ve piksel video akışları üzerinden örtülü veri iletimi (covert channel), komuta kontrol (C2) iletişimi ve dosyasız (fileless) veri sızdırma mekanizmalarını araştıran bir siber güvenlik araştırma laboratuvarı ve kavram kanıtlama (PoC) çalışmasıdır.
+### 1. Genel Bakış
+**RedBytes**, yüksek FPS WebSocket ASCII ve piksel video akışları üzerinden örtülü veri iletimi (covert channel), dosyasız bellek içi (fileless) yük aktarımı, steganaliz ve aktif anti-steganografi savunmalarını inceleyen tekrarlanabilir bir siber güvenlik araştırma laboratuvarıdır.
 
-Geleneksel ağ güvenlik bileşenleri (WAF, IDS/IPS ve DPI motorları), sürekli video akışlarını çoğunlukla zararsız multimedya trafiği olarak sınıflandırır. RedBytes, ikili (binary) verilerin video karelerinin görsel işleme katmanlarına nasıl modüle edilebileceğini, statik güvenlik filtrelerinin nasıl aşılabileceğini ve bu tekniklerin savunma tarafında (Blue Team) nasıl bertaraf edilebileceğini teknik olarak inceler.
+Çalışmanın ana özgün katkısı olan **Character Camouflage (CC)**, 92 karakterlik optik yoğunluk tablosundaki (LUT) 46 ardışık yazdırılabilir ASCII çifti (`0x20–0x7E`) arasında indeks paritesi modülasyonu yaparak veriyi gömer. Kayıplı renk / kayıpsız glif kodeği (`codec.py`) altında **%0.0000 BER** ile hayatta kalır ve klasik Unicode filtrelerini / DLP kurallarını aşar.
 
----
+- **Teknik Whitepaper (İngilizce):** [paper/redbytes_whitepaper.md](paper/redbytes_whitepaper.md)
+- **Akademik Makale (LaTeX / arXiv):** [paper/redbytes_paper.tex](paper/redbytes_paper.tex)
+- **Tehdit Modeli (Türkçe):** [docs/THREAT_MODEL_TR.md](docs/THREAT_MODEL_TR.md)
 
-### 2. Temel Örtülü İletim Teknikleri
-
-#### Teknik 1: Hayalet Pikseller (Ghost Pixels / GP) — Mavi Kanal LSB Modülasyonu
-* **Çalışma Prensibi:** İnsan Görsel Sistemi (HVS), kısa dalga boylu mavi ışığa karşı kırmızı ve yeşil dalga boylarına kıyasla çok daha düşük uzamsal hassasiyete sahiptir. Bir pikselin mavi renk bileşeninin en anlamsız bitinin (LSB - Least Significant Bit) değiştirilmesi, insan gözünün ayırt edemeyeceği kadar küçük bir renk sapmasına yol açar (1/255 parlaklık farkı, yaklaşık %0.39).
-* **Kodlama Yöntemi:** OpenCV çerçevesinde BGR (Mavi-Yeşil-Kırmızı) kanal sıralaması kullanılarak, her karenin mavi bileşeninin son biti gizli verinin bitleriyle değiştirilir:
-  ```python
-  flat_pixels[:n_bits, 0] = (flat_pixels[:n_bits, 0] & 0xFE) | chunk_bits
-  ```
-* **Kapasite ve Bant Genişliği:** Kare başına veri kapasitesi ızgara çözünürlüğüyle doğru orantılıdır:
-  $$\text{Kare Başına Kapasite (bayt)} = \frac{\text{Sütun} \times \text{Satır}}{8}$$
-  30 FPS hızında çalışan 500x200 çözünürlüğündeki bir akışta teorik veri aktarım hızı saniyede yaklaşık 375 KB (~3 Mbps) seviyesine ulaşır.
-* **Bellek İçi Birleştirme ve Tıklamasız İndirme:**
-  İstemci tarafındaki `app.js`, gelen `ImageData` piksel tamponunu işler ve mavi kanalın son bitlerini toplar. Başlık protokolü (`DOSYA_ADI|BOYUT|VERİ`) tamamlandığı anda diske ara dosya yazmadan, doğrudan tarayıcı RAM'inde `Blob` nesnesi oluşturarak otomatik indirme tetikler.
-
----
-
-#### Teknik 2: Zero-Width (ZW) Görünmez Unicode Enjeksiyonu
-* **Çalışma Prensibi:** Unicode standardında metin düzeninde yer kaplamayan (0 piksel genişliğinde) görünmez karakterler tanımlıdır. RedBytes, ikili veri iletimi için iki temel karakter kullanır:
-  * `U+200C` (Zero-Width Non-Joiner) $\rightarrow$ İkili `0`
-  * `U+200B` (Zero-Width Space) $\rightarrow$ İkili `1`
-* **İletim Vektörü:** Metin modunda (Mode 1), sunucu her karenin arkasına gizli verinin sıfır genişlikli karakter dizilimini ekler. Ekranda kullanıcı yalnızca standart siyah-beyaz metin animasyonu görür.
-* **Pano (Clipboard) Sızdırma Senaryosu:** Kullanıcı ekrandaki bir metni kopyaladığında (`Ctrl+C`), görünmeyen binlerce karakter panoya aktarılır. Bu metin şirket içi yazışma programlarına, e-postalara veya harici platformlara yapıştırıldığında gizli veri ağ sınırlarının dışına taşınmış olur.
-* **Çözümleme:** `decode_zw.py` aracı ile kopyalanan metindeki veriler deterministik olarak çözülür.
-
----
-
-#### Teknik 3: Karakter Kamuflajı (Character Camouflage / CC) — Glif Parite Modülasyonu
-* **Çalışma Prensibi:** ASCII video üretiminde karakterler optik yoğunluklarına göre seçilir. Karakter Kamuflajı, eşit veya birbirine çok yakın optik yoğunluğa sahip karakter çiftlerini (örneğin `@` ve `&`) gizli bitin paritesine göre dinamik olarak değiştirir.
-* **Kodlama Yöntemi:** Görüntü parlaklığını bozmadan karakter tablosu indeksinin son biti gizli bit değeriyle eşlenir:
-  ```python
-  flat_indices[:n_bits] = (flat_indices[:n_bits] & 0xFE) | chunk_bits
-  ```
-* **Çözümleme:** İstemci tarafındaki `STEGO_LUT_MAP` tablosu üzerinden karakter kodlarının parite biti okunarak veri yeniden oluşturulur.
-
----
-
-### 3. Savunma Mekanizmaları (Anti-Steganography)
-
-RedBytes'ta incelenen her covert kanal, ağ geçitlerinde veya istemci katmanında düşük işlem yüküyle etkisiz hale getirilebilir:
-
-1. **Görünmez Karakter Filtreleme (İstemci / WAF):**
-   ```javascript
-   sanitizedText = rawText.replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
-   ```
-
-2. **Piksel LSB Maskeleme (Sunucu / Ağ Geçidi):**
-   ```python
-   frame[:, :, 0] = frame[:, :, 0] & 0xFE
-   ```
-
-3. **Karakter Glif Gürültüsü (Sunucu):**
-   Benzer yoğunluktaki karakterler arasına rastgele %50 oranında parite gürültüsü eklenerek gizli bit diziliminin tutarlılığı bozulur.
-
----
-
-### 4. Kurulum ve Çalıştırma
-
+### 2. Kurulum ve Çalıştırma
 ```bash
-# Depoyu klonlayın ve gereksinimleri kurun
 git clone https://github.com/YusufB5/RedBytes.git
 cd RedBytes
-pip install fastapi uvicorn opencv-python numpy websockets
+pip install -r requirements.txt
 
-# Ghost Pixels modunda çalıştırma
-python stream_server.py --pixel --mode 5 --cols 450 --GP
+# Makaledeki tüm deneysel ölçümleri yeniden üret
+python benchmarks/run_benchmarks.py
 
-# Zero-Width Unicode çözücüsünü test etme
-python decode_zw.py samples/demo_zw_sample.txt
+# Adaptif Character Camouflage (sıfır arka plan titreşimi)
+python stream_server.py videos/benchmark_scene.mp4 --mode 3 --cols 200 --CC-adaptive --loop
+
+# Aktif Anti-Steganografi savunmasıyla çalıştırma
+python stream_server.py videos/benchmark_scene.mp4 --mode 3 --cols 200 --CC-adaptive --defend --loop
 ```
 
----
+Tarayıcıda `http://127.0.0.1:8000` adresini açıp **Initialize Uplink** butonuna tıklayın.
 
-### 5. Yasal ve Etik Sorumluluk Reddi
-Bu projedeki tüm materyaller yalnızca eğitim, akademik araştırma ve savunma odaklı güvenlik testleri amacıyla hazırlanmıştır. Yetkisiz sistemlerde örtülü veri aktarımı kanalları oluşturulması yasalara aykırıdır. Doğabilecek zararlardan ve kötüye kullanımlardan uygulayıcı sorumludur.
-
----
-
-### 6. Lisans
-Bu proje MIT Lisansı altında dağıtılmaktadır. Ayrıntılar için [LICENSE](LICENSE) dosyasını inceleyebilirsiniz.
+### 3. Yasal ve Etik Sorumluluk Reddi
+Bu projedeki tüm kod ve makaleler yalnızca akademik araştırma, eğitim ve savunma odaklı güvenlik mühendisliği amacıyla yayımlanmıştır. Yetkisiz sistemlerde kullanımı yasalara aykırıdır. [MIT Lisansı](LICENSE) altında dağıtılır.

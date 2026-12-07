@@ -1,9 +1,8 @@
 /**
- * ASCILINE ENGINE - Pure & Performant Logic
- * =========================================
- * No decorative animations. Pure WebSocket streaming
- * and high-performance canvas rendering.
- * Includes an "Invisible Selection Layer" for text selection.
+ * REDBYTES CLIENT ENGINE
+ * ======================
+ * High-FPS WebSocket ASCII/Pixel video renderer with in-memory
+ * steganography extraction (GP, CC) and invisible text selection layer.
  */
 
 const player    = document.getElementById('ascii-player');
@@ -49,6 +48,7 @@ let renderMode = 1;
 let pixelMode = false;
 let gpMode = false;
 let ccMode = false;
+let ccAdaptive = false;
 let zwMode = false;
 let readyToRender = false;
 
@@ -78,9 +78,6 @@ let audioOffset = 0;
 let gridCols = 0, gridRows = 0;
 let charWidth = 0, charHeight = 0;
 let xPos = null, yPos = null;
-let PARTICLE_CHUNK_SIZE = 4; // 1 = individual letters, 4 = 4x4 packets, 16 = 16x16 blocks
-let chunkPx = null, chunkPy = null;
-let numChunksX = 0, numChunksY = 0;
 
 // Pixel Mode (--pixel) — ImageData pixel buffer
 let dotImageData = null;
@@ -141,9 +138,8 @@ function buildCanvas(cols, rows) {
         const baseW = cols * charWidth;
         const baseH = rows * charHeight;
         
-        // Canvas is 5x larger to allow particles to fly in from outside the container
-        canvas.width  = baseW * 5;
-        canvas.height = baseH * 5;
+        canvas.width  = baseW;
+        canvas.height = baseH;
         canvas.style.display = 'block';
 
         // Selection Layer Buffer
@@ -171,35 +167,20 @@ function buildCanvas(cols, rows) {
         player.style.fontSize = '8px';
         player.style.lineHeight = '8px';
         
-        canvas.style.width = (canvas.width * fitScale) + 'px';
-        canvas.style.height = (canvas.height * fitScale) + 'px';
+        canvas.style.width = renderedW + 'px';
+        canvas.style.height = renderedH + 'px';
         canvas.style.position = 'absolute';
-        canvas.style.left = (offsetX - (baseW * 2 * fitScale)) + 'px';
-        canvas.style.top = (offsetY - (baseH * 2 * fitScale)) + 'px';
-        canvas.style.pointerEvents = 'none'; // Fixes the UI interaction bug
+        canvas.style.left = offsetX + 'px';
+        canvas.style.top = offsetY + 'px';
+        canvas.style.pointerEvents = 'none';
 
         ctx.font = 'bold 8px Courier New';
         ctx.textBaseline = 'top';
         xPos = new Float32Array(cols);
         yPos = new Float32Array(rows);
         
-        const centerOffsetX = baseW * 2;
-        const centerOffsetY = baseH * 2;
-        
-        for (let c = 0; c < cols; c++) xPos[c] = centerOffsetX + c * charWidth;
-        for (let r = 0; r < rows; r++) yPos[r] = centerOffsetY + r * charHeight;
-    }
-    
-    numChunksX = Math.ceil(cols / PARTICLE_CHUNK_SIZE);
-    numChunksY = Math.ceil(rows / PARTICLE_CHUNK_SIZE);
-    chunkPx = new Float32Array(numChunksX * numChunksY);
-    chunkPy = new Float32Array(numChunksX * numChunksY);
-    
-    // Initialize chunks scattered far away
-    for (let i = 0; i < numChunksX * numChunksY; i++) {
-        // These act as offsets from their final target (0,0)
-        chunkPx[i] = (Math.random() - 0.5) * canvas.width * 2;
-        chunkPy[i] = (Math.random() - 0.5) * canvas.height * 2;
+        for (let c = 0; c < cols; c++) xPos[c] = c * charWidth;
+        for (let r = 0; r < rows; r++) yPos[r] = r * charHeight;
     }
 }
 
@@ -244,10 +225,11 @@ function connectWebSocket() {
                 pixelMode = (p.length > 5 && parseInt(p[5]) === 1);
                 const currentQueueIndex = (p.length > 6) ? parseInt(p[6]) : null;
                 duration = (p.length > 7) ? parseFloat(p[7]) : 0;
-                PARTICLE_CHUNK_SIZE = (p.length > 8) ? parseInt(p[8]) : 4;
                 gpMode = (p.length > 9 && parseInt(p[9]) === 1);
                 ccMode = (p.length > 10 && parseInt(p[10]) === 1);
                 zwMode = (p.length > 11 && parseInt(p[11]) === 1);
+                ccAdaptive = (p.length > 12 && parseInt(p[12]) === 1);
+                resetStegoState();
                 currentQueueIdx = currentQueueIndex !== null ? currentQueueIndex : 0;
                 
                 if (seekBar) {
@@ -269,10 +251,10 @@ function connectWebSocket() {
                 
                 buildCanvas(parseInt(p[3]), parseInt(p[4]));
 
-                // Initialize adaptive codec decoder (pixel=3 bytes, ASCII color=4 bytes)
-                // Pixel mode explicitly bypasses the codec for maximum raw throughput
-                if (typeof AscilineCodec !== 'undefined' && renderMode > 1 && !pixelMode) {
-                    codecDecoder = AscilineCodec.makeDecoder(4);
+                // Initialize adaptive codec decoder (ASCII color = 4 bytes/cell)
+                // Pixel mode explicitly bypasses the codec for maximum raw throughput & LSB preservation
+                if (typeof RedBytesCodec !== 'undefined' && renderMode > 1 && !pixelMode) {
+                    codecDecoder = RedBytesCodec.makeDecoder(4);
                 } else {
                     codecDecoder = null;
                 }
@@ -393,8 +375,12 @@ function renderFrame(now) {
     if (frameBuffer.length === 0) return;
 
     // A/V Sync: Drop frames that are too far behind the master clock (catch up)
+    // Preserve covert channel bit alignment by extracting stego bits before dropping.
     while (frameBuffer.length > 0 && frameBuffer[0].time < masterClock - 0.1) {
-        frameBuffer.shift();
+        const dropped = frameBuffer.shift();
+        if ((gpMode || ccMode) && !stegoDownloadTriggered) {
+            extractStegoFromRawFrame(dropped.data);
+        }
     }
     
     if (frameBuffer.length === 0) return;
@@ -423,6 +409,9 @@ function renderFrame(now) {
         player.style.display = 'block';
         player.style.color = '#fff';
         player.textContent = frame;
+        if (ccMode && !stegoDownloadTriggered) {
+            accumulateASCIITextBits(frame);
+        }
     } else if (pixelMode) {
         // ── ZERO-COPY PIXEL MODE ──
         // Server sends raw BGR (3 bytes/pixel). We swap B↔R here.
@@ -436,40 +425,20 @@ function renderFrame(now) {
             // Alpha already set to 255 in buildCanvas
         }
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        
-        // Lerp all chunks towards their resting position (0 offset)
-        for (let i = 0; i < numChunksX * numChunksY; i++) {
-            chunkPx[i] += (0 - chunkPx[i]) * 0.05;
-            chunkPy[i] += (0 - chunkPy[i]) * 0.05;
-            
-            const tileCol = i % numChunksX;
-            const tileRow = Math.floor(i / numChunksX);
-            
-            const dirtyX = tileCol * PARTICLE_CHUNK_SIZE;
-            const dirtyY = tileRow * PARTICLE_CHUNK_SIZE;
-            const dirtyW = Math.min(PARTICLE_CHUNK_SIZE, gridCols - dirtyX);
-            const dirtyH = Math.min(PARTICLE_CHUNK_SIZE, gridRows - dirtyY);
-            
-            // dx=chunkPx, dy=chunkPy shifts the entire imageData, but we only paint the dirty rectangle
-            ctx.putImageData(dotImageData, chunkPx[i], chunkPy[i], dirtyX, dirtyY, dirtyW, dirtyH);
+        // Extract Blue-channel LSB for GP mode accumulation
+        if (gpMode && !stegoDownloadTriggered) {
+            accumulatePixelBits();
         }
+
+        ctx.putImageData(dotImageData, 0, 0);
     } else {
         // ── STANDARD COLOR MODES (2-5): fillText per character ──
         const view = frame; // Already a Uint8Array
         
-        // 1. Draw Canvas (Background)
-        ctx.clearRect(0, 0, canvas.width, canvas.height); // clear entire 5x area transparently
-        ctx.fillStyle = '#050505'; // black background only behind the actual video grid
-        ctx.fillRect(xPos[0], yPos[0], gridCols * charWidth, gridRows * charHeight);
+        ctx.fillStyle = '#050505';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.font = 'bold 8px Courier New';
         ctx.textBaseline = 'top';
-
-        // Lerp all chunks towards their resting position (0 offset)
-        for (let i = 0; i < numChunksX * numChunksY; i++) {
-            chunkPx[i] += (0 - chunkPx[i]) * 0.05;
-            chunkPy[i] += (0 - chunkPy[i]) * 0.05;
-        }
 
         let col = 0, row = 0, prevPacked = -1;
         for (let idx = 0; idx < view.length; idx += 4) {
@@ -479,27 +448,13 @@ function renderFrame(now) {
                 prevPacked = packed;
             }
             
-            // Determine which chunk this character belongs to
-            const tileCol = Math.floor(col / PARTICLE_CHUNK_SIZE);
-            const tileRow = Math.floor(row / PARTICLE_CHUNK_SIZE);
-            const tileIdx = tileRow * numChunksX + tileCol;
-
-            // Apply the chunk's flying offset to the character's base coordinates
-            const drawX = xPos[col] + chunkPx[tileIdx];
-            const drawY = yPos[row] + chunkPy[tileIdx];
-            
-            ctx.fillText(CHAR_LUT[view[idx]], drawX, drawY);
+            ctx.fillText(CHAR_LUT[view[idx]], xPos[col], yPos[row]);
             
             // Fill Selection Buffer (char code is at view[idx])
             selectionBuffer[row * (gridCols + 1) + col] = view[idx];
 
             col++;
             if (col >= gridCols) { col = 0; row++; }
-        }
-
-        // Extract LSB from pixels for GP mode accumulation
-        if (gpMode && !stegoDownloadTriggered) {
-            accumulatePixelBits();
         }
 
         // 3. Render Next Chunk into Video Layer (Foreground)
@@ -705,60 +660,64 @@ overlay.addEventListener('click', (e) => {
     startStream();
 });
 
-// ── 3D INTERACTION LOGIC (COMMENTED OUT FOR NOW) ──
-let isDragging3D = false;
-let wasDragged = false;
-let startX, startY;
-let currentRotX = 15;
-let currentRotY = -5;
-let currentZoom = 1; // scale multiplier
-
-container.addEventListener('mousedown', (e) => {
-    if (e.target.closest('.player-controls') || e.target.closest('#play-overlay')) return;
-    isDragging3D = true;
-    wasDragged = false;
-    startX = e.clientX;
-    startY = e.clientY;
-    container.style.transition = 'none'; 
-});
-
-window.addEventListener('mousemove', (e) => {
-    if (!isDragging3D) return;
-    wasDragged = true;
-    const deltaX = e.clientX - startX;
-    const deltaY = e.clientY - startY;
-    
-    currentRotY += deltaX * 0.4;
-    currentRotX -= deltaY * 0.4;
-    
-    startX = e.clientX;
-    startY = e.clientY;
-    
-    container.style.transform = `perspective(1000px) scale(${currentZoom}) rotateX(${currentRotX}deg) rotateY(${currentRotY}deg)`;
-});
-
-window.addEventListener('mouseup', () => {
-    isDragging3D = false;
-});
-
-container.addEventListener('wheel', (e) => {
-    if (e.target.closest('.player-controls')) return;
-    e.preventDefault();
-    currentZoom += e.deltaY * -0.001; 
-    currentZoom = Math.max(0.3, Math.min(currentZoom, 4.0)); 
-    container.style.transition = 'transform 0.1s ease-out';
-    container.style.transform = `perspective(1000px) scale(${currentZoom}) rotateX(${currentRotX}deg) rotateY(${currentRotY}deg)`;
-}, { passive: false });
-
 // ── PAUSE TOGGLE (click on player area) ──
 container.addEventListener('click', (e) => {
-    if (wasDragged) return; 
     if (e.target.closest('#play-overlay')) return;
     if (window.getSelection().toString().length > 0) return;
     togglePause();
 });
 
 // ── STEGANOGRAPHY AUTO-DOWNLOAD LOGIC (Incremental / O(1) per frame) ──
+function resetStegoState() {
+    stegoByteBuffer = [];
+    stegoHeaderBytes = [];
+    stegoPartialBits = [];
+    stegoDownloadTriggered = false;
+    expectedPayloadSize = 0;
+    expectedFileName = "";
+    headerParsed = false;
+}
+
+function extractStegoFromRawFrame(rawFrame) {
+    if (stegoDownloadTriggered || !rawFrame) return;
+    if (pixelMode && gpMode) {
+        // rawFrame is BGR Uint8Array (3 bytes/pixel); Blue channel is at index 0
+        const frameBits = [];
+        for (let i = 0; i < rawFrame.length; i += 3) {
+            frameBits.push(rawFrame[i] & 1);
+        }
+        processStegoFrameBits(frameBits);
+    } else if (ccMode) {
+        if (renderMode === 1 && typeof rawFrame === 'string') {
+            accumulateASCIITextBits(rawFrame);
+        } else if (rawFrame instanceof Uint8Array) {
+            // Color ASCII frame: [charCode, R, G, B] per cell
+            const frameBits = [];
+            for (let i = 0; i < rawFrame.length; i += 4) {
+                const charCode = rawFrame[i];
+                if (charCode >= 128) continue;
+                const lutIdx = STEGO_LUT_MAP[charCode];
+                if (ccAdaptive && lutIdx <= 1) continue;
+                frameBits.push(lutIdx & 1);
+            }
+            processStegoFrameBits(frameBits);
+        }
+    }
+}
+
+function accumulateASCIITextBits(textFrame) {
+    if (!textFrame || stegoDownloadTriggered) return;
+    const frameBits = [];
+    for (let i = 0; i < textFrame.length; i++) {
+        const charCode = textFrame.charCodeAt(i);
+        if (charCode === 10 || charCode === 13 || charCode >= 128) continue;
+        const lutIdx = STEGO_LUT_MAP[charCode];
+        if (ccAdaptive && lutIdx <= 1) continue;
+        frameBits.push(lutIdx & 1);
+    }
+    processStegoFrameBits(frameBits);
+}
+
 function extractBitsToBytes(bitsArray) {
     // Convert a flat bit array to bytes, consuming only complete groups of 8
     const result = [];
@@ -788,7 +747,9 @@ function accumulateASCIIBits() {
     for (let i = 0; i < selectionBuffer.length; i++) {
         const charCode = selectionBuffer[i];
         if (charCode === 10 || charCode === 13 || charCode >= 128) continue;
-        frameBits.push(STEGO_LUT_MAP[charCode] & 1);
+        const lutIdx = STEGO_LUT_MAP[charCode];
+        if (ccAdaptive && lutIdx <= 1) continue;
+        frameBits.push(lutIdx & 1);
     }
     processStegoFrameBits(frameBits);
 }
@@ -863,5 +824,5 @@ if (volumeSlider) {
 }
 
 window.addEventListener('resize', () => {
-    // Disabled for particle mode because syncSize ruins the 5x canvas scaling
+    if (gridCols > 0 && gridRows > 0) buildCanvas(gridCols, gridRows);
 });

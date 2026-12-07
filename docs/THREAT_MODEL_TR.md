@@ -1,4 +1,4 @@
-# ASCILINE / RedBytes Tehdit Modeli ve Güvenlik Analizi
+# RedBytes Tehdit Modeli ve Güvenlik Analizi
 
 Bu doküman, yüksek kare hızlı video akışlarında steganografik kanalların (covert channels) kötüye kullanım senaryolarını, saldırı vektörlerini ve savunma (Blue Team) önlemlerini detaylandırır.
 

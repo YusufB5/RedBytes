@@ -1,7 +1,7 @@
 /**
- * codec.js — Adaptive frame decoder for ASCILINE.
+ * codec.js — Adaptive frame decoder for RedBytes.
  *
- * Mirrors codec.py. Runs in the browser (attaches window.AscilineCodec) and in
+ * Mirrors codec.py. Runs in the browser (attaches window.RedBytesCodec) and in
  * Node (module.exports) so the end-to-end test exercises the exact shipped path.
  *
  * Wire format per binary frame:
@@ -16,7 +16,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.AscilineCodec = api;
+  else root.RedBytesCodec = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const TAG_RAW = 0, TAG_ZLIB = 1, TAG_DELTA = 2;
 
@@ -61,7 +61,7 @@
           for (let c = 0; c < cellBytes; c++) frame[dst + c] = body[src + c];
         }
       } else {
-        throw new Error('Unknown ASCILINE codec tag: ' + tag);
+        throw new Error('Unknown RedBytes codec tag: ' + tag);
       }
       prev = frame;
       return { frameIndex, frame };
