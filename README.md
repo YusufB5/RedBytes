@@ -1,5 +1,7 @@
 # RedBytes
 
+[![RedBytes CI](https://github.com/YusufB5/RedBytes/actions/workflows/ci.yml/badge.svg)](https://github.com/YusufB5/RedBytes/actions/workflows/ci.yml)
+
 **Printable-Glyph Parity Modulation, Real-Time WebSocket Video Stream Steganography, Steganalysis, and Anti-Steganography Research Laboratory**
 
 [Technical Whitepaper](paper/redbytes_whitepaper.md) | [LaTeX / arXiv Paper](paper/redbytes_paper.tex) | [Threat Model](docs/THREAT_MODEL.md) | [Benchmark Results](benchmarks/results.json)
@@ -9,7 +11,7 @@
 ### 1. Overview
 **RedBytes** is an applied cybersecurity research project and reproducible proof-of-concept (PoC) laboratory investigating real-time covert channels, fileless in-memory payload delivery, steganalysis, and active anti-steganography defenses over high-FPS WebSocket ASCII and pixel video streams.
 
-Its primary research contribution is **Character Camouflage (CC)**—a printable-glyph parity modulation scheme that embeds binary payloads into the least significant bit of optical-density lookup table (LUT) indices across 46 perceptually equivalent printable ASCII pairs (`0x20–0x7E`), evaluated alongside comparative baselines **Ghost Pixels (GP)** and **Zero-Width Unicode (ZW)**. Because CC emits strictly printable ASCII glyphs and survives RedBytes' lossy-color / lossless-glyph adaptive WebSocket codec (`codec.py`) with **0.0000% BER**, it bypasses conventional Unicode sanitizers, clipboard strippers, and DLP regex filters.
+Its primary research contribution is **Character Camouflage (CC)**—a printable-glyph parity modulation scheme over a 92-character optical-density lookup table (LUT) spanning strictly printable ASCII (`0x20–0x7E`). Because the palette length is even, consecutive characters form **46 adjacent parity pairs** `(2k, 2k+1)` of nearly identical visual weight—where even indices encode bit `0` and odd indices encode bit `1` (`92 = 46 × 2`). Evaluated alongside comparative baselines **Ghost Pixels (GP)** and **Zero-Width Unicode (ZW)**, CC survives RedBytes' lossy-color / lossless-glyph adaptive WebSocket codec (`codec.py`) with **0.0000% BER** while bypassing conventional Unicode sanitizers, clipboard strippers, and DLP regex filters.
 
 ```mermaid
 flowchart LR
@@ -52,6 +54,7 @@ flowchart LR
 - `decode_cc.py` — Offline CLI extractor for Character Camouflage frames (`samples/demo_cc_sample.txt`).
 - `decode_zw.py` — Offline CLI extractor for Zero-Width Unicode payloads (`samples/demo_zw_sample.txt`).
 - `benchmarks/run_benchmarks.py` — Reproducible experimental benchmark suite (`benchmarks/results.json`).
+- `tests/test_redbytes.py` — Automated unit/integration tests (also run in `.github/workflows/ci.yml`).
 - `paper/redbytes_whitepaper.md` — Full technical whitepaper (Markdown).
 - `paper/redbytes_paper.tex` — arXiv-compatible two-column academic paper (LaTeX).
 - `docs/THREAT_MODEL.md` — Threat model and Blue Team mitigation analysis.
@@ -75,8 +78,13 @@ python decode_cc.py samples/demo_cc_sample.txt --adaptive
 python decode_zw.py samples/demo_zw_sample.txt
 ```
 
-#### Reproduce Paper Benchmarks
-Generates `videos/benchmark_scene.mp4` automatically and writes all metrics to `benchmarks/results.json`:
+#### Run Automated Tests
+```bash
+python -m unittest discover -s tests -v
+```
+
+#### Reproduce Paper Benchmarks (No External Video Required)
+`run_benchmarks.py` deterministically synthesizes a `640×360` 24 FPS test video (`videos/benchmark_scene.mp4`, `seed=42`, combining textured foreground motion with homogeneous dark background bands via OpenCV) if not already present, then writes all experimental metrics to `benchmarks/results.json`:
 ```bash
 python benchmarks/run_benchmarks.py
 ```
