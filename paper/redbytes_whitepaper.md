@@ -77,7 +77,7 @@ For multi-frame payloads exceeding a single frame's bit capacity $C = \text{rows
 
 ### 3.1 Character Camouflage (CC) — Optical-Density LUT Parity Modulation *(Primary Contribution)*
 
-Standard ASCII rendering maps each 8-bit grayscale pixel $g \in [0, 255]$ to an index $i \in \{0, 1, \dots, N-1\}$ in an optical-density ordered lookup table $\mathcal{L}$ of length $N = 92$:
+Standard ASCII rendering maps each 8-bit grayscale pixel $g \in [0, 255]$ to an index $i \in \{0, 1, \dots, N-1\}$ in an optical-density ordered lookup table $\mathcal{L}$ of length $N = 92$, drawn from the 95 printable ASCII characters (`0x20–0x7E`) excluding `"`, `\`, and `~` (omitted to keep rendered frames escape-free across JSON/JS/HTML boundaries and ensure even cardinality $92 = 46 \times 2$), ordered from `' '` (lowest density) to `'@'` (highest density):
 
 $$i(g) = \left\lfloor \frac{g \cdot (N - 1)}{255} \right\rfloor$$
 
@@ -89,7 +89,7 @@ Since $i'_j \in [0, 91]$ is guaranteed for all $i_j \in [0, 91]$, modulation nev
 
 **Why CC Evades Standard Controls:**
 1. **Strict Printable ASCII (`0x20–0x7E`):** Every output character is a legitimate printable glyph. Regex filters, Unicode normalizers, and WAF XSS/encoding rules have zero signature to match.
-2. **Color-Codec Independence:** In RedBytes' adaptive codec (`codec.py`), each cell is a 4-byte tuple `(char, R, G, B)`. Conditional replenishment (`tolerance > 0`) drops minor RGB color drifts to save bandwidth while preserving channel `0` (`char`) **bit-exact**. Consequently, CC survives lossy color compression untouched.
+2. **Hybrid Color-Codec Independence (Scope Note):** In RedBytes' adaptive codec (`codec.py`), each cell is a 4-byte tuple `(char, R, G, B)`. Conditional replenishment (`tolerance > 0`) drops minor RGB color drifts to save bandwidth while preserving channel `0` (`char`) **bit-exact**. Consequently, CC survives lossy color compression untouched within hybrid text+color codecs. *(Scope clarification: general-purpose raster video codecs such as H.264, VP9, or AV1 operate on pixel blocks rather than discrete character streams and are outside the scope of character-plane transport.)*
 3. **Clipboard Persistence:** Unlike ZW characters—which Slack, Teams, and modern web forms frequently strip—CC payloads survive plain-text copy-paste intact.
 
 ### 3.2 Baseline 1: Ghost Pixels (GP) — Blue-Channel LSB Modulation
@@ -210,13 +210,19 @@ To defend against printable-glyph parity channels and WebSocket stream steganogr
 
 ---
 
-## 7. Ethical Considerations & Responsible Disclosure
+## 7. Related Work & Positioning
+
+Character-based and glyph-feature text steganography has well-established prior foundations. **Zubov (2014)** demonstrated embedding bits into static ASCII art by alternating visually similar character pairs (such as `N` and `M`); **Xiao et al. (2018, *FontCode*, ACM TOG)** encoded information via subtle glyph-shape perturbations in rendered documents; and **Naharuddin et al. (2018, IEEE ISITIA)** explored binary digit mapping over ASCII character sets. Rather than claiming a new theoretical steganography primitive, RedBytes contributes an **applied systems and empirical security evaluation** uniting: (i) a font-calibrated 92-glyph optical-density LUT (`9.4×` reduction in mean pair density delta on `Courier New`), (ii) real-time WebSocket ASCII streaming and hybrid codec side-channel analysis, (iii) multi-scene Adaptive CC validation with explicit boundary conditions, (iv) cross-surface Braille (`U+2800–U+28FF`) verification, and (v) sub-millisecond active parity jitter countermeasures in a single reproducible testbed.
+
+---
+
+## 8. Ethical Considerations & Responsible Disclosure
 
 RedBytes and its accompanying benchmarks are published strictly for academic research, defensive security engineering, and threat modeling. All payload verification tests use benign synthetic data (`verify.txt`), and every offensive proof-of-concept is paired with an implemented, reproducible countermeasure (`--defend`).
 
 ---
 
-## 8. Reproducibility
+## 9. Reproducibility
 
 ```bash
 # Install dependencies

@@ -88,7 +88,7 @@ Given per-frame bit capacity $C = R \times W$ and total bitstream length $L = 8|
 \section{Covert Channel Formulations}
 
 \subsection{Character Camouflage (CC)}
-Let $\mathcal{L} = (c_0, c_1, \dots, c_{N-1})$ be the optical-density ordered printable ASCII palette of even length $N = 92$ (spanning \texttt{0x20} space to \texttt{@}). Each grayscale pixel $g_j \in [0, 255]$ maps to index:
+Let $\mathcal{L} = (c_0, c_1, \dots, c_{N-1})$ be the optical-density ordered printable ASCII palette of even length $N = 92$, drawn from the 95 printable ASCII characters (\texttt{0x20--0x7E}) excluding \texttt{"}, \texttt{\textbackslash}, and \texttt{\textasciitilde} (omitted to avoid JSON/JS escaping conflicts and guarantee even cardinality $92 = 46 \times 2$), ordered from lowest optical density (\texttt{' '}) to highest (\texttt{'@'}). Each grayscale pixel $g_j \in [0, 255]$ maps to index:
 \begin{equation}
     i_j = \left\lfloor \frac{g_j (N - 1)}{255} \right\rfloor \in \{0, \dots, 91\}.
 \end{equation}
@@ -137,7 +137,7 @@ ZW ($200\times 56$)  & 1,024.00  & 30.00 KB/s  & 2.575 & 2.707 \\
 \end{table}
 
 \subsection{Codec Survival and Compression Side Channel}
-Table~\ref{tab:codec} evaluates CC under \texttt{codec.py} across all lossy-color tolerance tiers ($\tau \in \{0, 4, 8, 16\}$) at $24\text{ FPS}$ ($1050.09\text{ KB/s}$ raw). CC maintains \textbf{0.0000\% BER} in every configuration because channel~0 is preserved bit-exact. However, full-rate CC ($1400\text{ B/frame}$) introduces high-entropy character transitions that reduce compression from $4.27\times$ to $3.11\times$ ($+36.99\%$ wire inflation), exposing a traffic-level compression side channel; sparse CC ($128\text{ B/frame}$) limits inflation to $+4.98\%$.
+Table~\ref{tab:codec} evaluates CC under \texttt{codec.py} across all lossy-color tolerance tiers ($\tau \in \{0, 4, 8, 16\}$) at $24\text{ FPS}$ ($1050.09\text{ KB/s}$ raw). CC maintains \textbf{0.0000\% BER} in every configuration because channel~0 is preserved bit-exact; we note explicitly that this guarantee applies to hybrid text-plus-color codecs preserving the character plane, not raster pixel video codecs (e.g., H.264/VP9/AV1). However, full-rate CC ($1400\text{ B/frame}$) introduces high-entropy character transitions that reduce compression from $4.27\times$ to $3.11\times$ ($+36.99\%$ wire inflation), exposing a traffic-level compression side channel; sparse CC ($128\text{ B/frame}$) limits inflation to $+4.98\%$.
 
 \begin{table}[t]
 \centering
@@ -234,7 +234,7 @@ High-Texture (100\%) & 247.9  & 17.6     & 0.00\% & 1,400.0 (100\%) \\
 \end{table}
 
 \section{Related Work}
-Spatial-domain LSB steganography and PoV $\chi^2$ steganalysis are well-established for static images~\cite{westfeld1999attacks,fridrich2009steganography}. Character-feature and glyph-substitution text steganography---modifying subtle glyph metrics, font properties, or visually similar characters to embed bits---have prior foundations in document and print security literature~\cite{taleby2018unicode,bhattacharyya2011text}. Network covert channels over multimedia streams are surveyed by Mazurczyk and Caviglione~\cite{mazurczyk2015information}, and browser-side in-memory payload assembly relates to HTML smuggling~\cite{mitre2023smuggling}. Rather than claiming a new theoretical steganography primitive, RedBytes contributes an applied systems evaluation uniting real-time WebSocket ASCII/Braille rendering, font-calibrated 92-glyph optical-density pairing, lossy-color codec side-channel analysis, and sub-millisecond active parity jitter defenses in a single reproducible testbed.
+Spatial-domain LSB steganography and PoV $\chi^2$ steganalysis are well-established for static images~\cite{westfeld1999attacks,fridrich2009steganography}. Character-level and glyph-feature text steganography likewise have strong prior foundations: Zubov~\cite{zubov2014ascii} embedded bits in static ASCII art by alternating visually similar character pairs (\texttt{N}/\texttt{M}); Xiao et al.~\cite{xiao2018fontcode} (\emph{FontCode}) encoded data via subtle glyph-shape perturbations in text documents; and Naharuddin et al.~\cite{naharuddin2018ascii} mapped binary digits onto ASCII characters, alongside broader text-steganography surveys~\cite{taleby2018unicode,bhattacharyya2011text}. Network covert channels over multimedia streams are surveyed by Mazurczyk and Caviglione~\cite{mazurczyk2015information}, and browser-side in-memory payload assembly relates to HTML smuggling~\cite{mitre2023smuggling}. Rather than claiming a new theoretical steganography primitive, RedBytes contributes an applied systems evaluation uniting real-time WebSocket ASCII/Braille rendering, font-calibrated 92-glyph optical-density pairing, hybrid codec side-channel analysis, and sub-millisecond active parity jitter defenses in a single reproducible testbed.
 
 \section{Ethical Considerations and Reproducibility}
 This research is conducted strictly for academic study and defensive security engineering. All experiments use benign synthetic payloads, and every covert channel is paired with an implemented, low-overhead countermeasure (\texttt{--defend}). The complete source code and benchmark harness (\texttt{benchmarks/run\_benchmarks.py}) are publicly available to enable independent verification.
@@ -259,6 +259,15 @@ M.~Taleby Ahvanooey, Q.~Li, J.~Hou, A.~R. Rajput, and Y.~Chen, ``Modern text hid
 
 \bibitem{bhattacharyya2011text}
 S.~Bhattacharyya, I.~Banerjee, and G.~Sanyal, ``A survey of steganography and steganalysis technique in image, text, audio and video as cover carrier,'' \emph{Journal of Global Research in Computer Science}, vol.~2, no.~4, pp.~1--16, 2011.
+
+\bibitem{zubov2014ascii}
+D.~Zubov, ``ASCII Art Steganography: ASP.NET Web-based Case Study,'' Technical Report, DOI: 10.13140/RG.2.1.4160.2400, 2014.
+
+\bibitem{xiao2018fontcode}
+C.~Xiao, C.~Zhang, and C.~Zheng, ``FontCode: Embedding information in text documents using glyph perturbation,'' \emph{ACM Transactions on Graphics (TOG)}, vol.~37, no.~2, pp.~1--16, 2018.
+
+\bibitem{naharuddin2018ascii}
+A.~Naharuddin, A.~D. Wibawa, and S.~Sumpeno, ``A high capacity and imperceptible text steganography using binary digit mapping on ASCII characters,'' in \emph{Proc.\ IEEE Int.\ Seminar on Intelligent Technology and Its Applications (ISITIA)}, pp.~287--292, 2018.
 
 \bibitem{mitre2023smuggling}
 MITRE ATT\&CK, ``Obfuscated Files or Information: HTML Smuggling (T1027.006),'' 2023. [Online]. Available: \url{https://attack.mitre.org/techniques/T1027/006/}
