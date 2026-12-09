@@ -6,8 +6,8 @@
       "capacity_bytes_per_frame": 14231.25,
       "throughput_30fps_KB_s": 416.93,
       "throughput_30fps_Mbps": 3.416,
-      "mean_encode_ms": 0.21,
-      "p95_encode_ms": 0.28
+      "mean_encode_ms": 0.239,
+      "p95_encode_ms": 0.411
     },
     "CC_200x56": {
       "technique": "CC",
@@ -15,8 +15,8 @@
       "capacity_bytes_per_frame": 1400.0,
       "throughput_30fps_KB_s": 41.02,
       "throughput_30fps_Mbps": 0.336,
-      "mean_encode_ms": 0.12,
-      "p95_encode_ms": 0.168
+      "mean_encode_ms": 0.159,
+      "p95_encode_ms": 0.271
     },
     "CC_160x45": {
       "technique": "CC",
@@ -24,8 +24,8 @@
       "capacity_bytes_per_frame": 900.0,
       "throughput_30fps_KB_s": 26.37,
       "throughput_30fps_Mbps": 0.216,
-      "mean_encode_ms": 0.096,
-      "p95_encode_ms": 0.155
+      "mean_encode_ms": 0.095,
+      "p95_encode_ms": 0.156
     },
     "ZW_200x56_1KB": {
       "technique": "ZW",
@@ -33,8 +33,8 @@
       "capacity_bytes_per_frame": 1024.0,
       "throughput_30fps_KB_s": 30.0,
       "throughput_30fps_Mbps": 0.246,
-      "mean_encode_ms": 2.575,
-      "p95_encode_ms": 2.707
+      "mean_encode_ms": 3.154,
+      "p95_encode_ms": 4.363
     }
   },
   "exp2_codec_survival": {
@@ -225,18 +225,64 @@
   "exp4_defend_countermeasures": {
     "GP_lsb_masking": {
       "mean_ber": 0.4999,
-      "mean_overhead_us": 75.8,
+      "mean_overhead_us": 84.0,
       "header_destroyed": true
     },
     "CC_parity_jitter": {
       "mean_ber": 0.5006,
-      "mean_overhead_us": 59.4,
+      "mean_overhead_us": 67.6,
       "header_destroyed": true
     },
     "ZW_unicode_strip": {
       "surviving_bits": 0,
       "removal_rate_pct": 100.0,
-      "mean_overhead_us": 1143.4
+      "mean_overhead_us": 1238.7
+    }
+  },
+  "exp5_multi_scene_validation": {
+    "dark_low_motion": {
+      "clean_pov_chi2": 11200.0,
+      "naive_cc_pov_chi2": 3.78,
+      "adaptive_cc_pov_chi2": 10412.93,
+      "clean_bg_flicker_pct": 0.0,
+      "naive_bg_flicker_pct": 49.87,
+      "adaptive_bg_flicker_pct": 0.0,
+      "adaptive_capacity_B_frame": 98.62,
+      "adaptive_capacity_retention_pct": 7.0,
+      "adaptive_cc_codec_tol16_ber": 0.0
+    },
+    "high_texture_motion": {
+      "clean_pov_chi2": 247.87,
+      "naive_cc_pov_chi2": 18.55,
+      "adaptive_cc_pov_chi2": 17.6,
+      "clean_bg_flicker_pct": 0.0,
+      "naive_bg_flicker_pct": 0.0,
+      "adaptive_bg_flicker_pct": 0.0,
+      "adaptive_capacity_B_frame": 1400.0,
+      "adaptive_capacity_retention_pct": 100.0,
+      "adaptive_cc_codec_tol16_ber": 0.0
+    },
+    "terminal_ui_screen": {
+      "clean_pov_chi2": 11200.0,
+      "naive_cc_pov_chi2": 4.7,
+      "adaptive_cc_pov_chi2": 6997.02,
+      "clean_bg_flicker_pct": 0.0,
+      "naive_bg_flicker_pct": 50.18,
+      "adaptive_bg_flicker_pct": 0.0,
+      "adaptive_capacity_B_frame": 525.89,
+      "adaptive_capacity_retention_pct": 37.6,
+      "adaptive_cc_codec_tol16_ber": 0.0
+    },
+    "geometric_high_contrast": {
+      "clean_pov_chi2": 5017.87,
+      "naive_cc_pov_chi2": 11.77,
+      "adaptive_cc_pov_chi2": 3335.58,
+      "clean_bg_flicker_pct": 0.0,
+      "naive_bg_flicker_pct": 50.01,
+      "adaptive_bg_flicker_pct": 0.0,
+      "adaptive_capacity_B_frame": 984.35,
+      "adaptive_capacity_retention_pct": 70.3,
+      "adaptive_cc_codec_tol16_ber": 0.0
     }
   }
 }

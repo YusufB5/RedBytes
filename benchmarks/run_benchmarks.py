@@ -379,6 +379,126 @@ def exp4_defend_countermeasures(video_path: Path, mapper: AsciiMapper) -> dict:
     }
 
 
+def _generate_scene_frames(profile: str, frames: int = 48, cols: int = 200, rows: int = 56) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Deterministically generate (gray, bgr) frame sequences for 4 distinct scene profiles."""
+    rng = np.random.default_rng({"dark_low_motion": 501, "high_texture_motion": 502,
+                                 "terminal_ui_screen": 503, "geometric_high_contrast": 504}[profile])
+    seq = []
+    base_tex = cv2.GaussianBlur(rng.integers(25, 235, size=(rows, cols, 3), dtype=np.uint8), (3, 3), 0.9)
+
+    for f in range(frames):
+        bgr = np.zeros((rows, cols, 3), dtype=np.uint8)
+        if profile == "dark_low_motion":
+            # ~75% homogeneous dark background + small slow-moving orb
+            cx = int(cols * 0.5 + math.sin(f * 0.08) * cols * 0.15)
+            cy = int(rows * 0.5 + math.cos(f * 0.06) * rows * 0.15)
+            cv2.circle(bgr, (cx, cy), 14, (190, 210, 230), -1)
+            cv2.circle(bgr, (cx + 18, cy - 6), 8, (90, 140, 200), -1)
+        elif profile == "high_texture_motion":
+            # Full-frame multi-frequency moving texture
+            bgr = np.roll(np.roll(base_tex, f * 2, axis=1), f, axis=0)
+        elif profile == "terminal_ui_screen":
+            # Simulated dark terminal / monitoring UI with text bands & status bar
+            bgr[0:4, :] = (45, 55, 65)  # top bar
+            bgr[rows - 3 :, :] = (40, 50, 60)  # bottom bar
+            for r in range(6, rows - 5, 4):
+                w_line = int(cols * (0.35 + 0.45 * ((r * 7 + f * 3) % 11) / 10.0))
+                bgr[r : r + 2, 4 : min(cols - 4, w_line)] = (160, 220, 170)
+            # Moving highlight bar
+            hl = 6 + ((f // 2) % 10) * 4
+            if hl + 2 < rows - 5:
+                bgr[hl : hl + 2, 4 : cols - 10] = (220, 230, 250)
+        elif profile == "geometric_high_contrast":
+            # High-contrast gradients and sharp moving rectangles/circles
+            grad = np.linspace(0, 255, cols, dtype=np.uint8)[None, :]
+            bgr[rows // 3 :, :, 0] = np.roll(grad, f * 4, axis=1)
+            bgr[rows // 3 :, :, 2] = 255 - np.roll(grad, f * 4, axis=1)
+            rx = (f * 5) % (cols - 40)
+            cv2.rectangle(bgr, (rx, 4), (rx + 36, rows - 6), (240, 240, 240), 2)
+            cv2.circle(bgr, (cols - rx - 15, rows // 2), 16, (255, 180, 60), -1)
+
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        seq.append((gray, bgr))
+    return seq
+
+
+def exp5_multi_scene_validation(mapper: AsciiMapper) -> dict:
+    """Validate Clean, Naive CC, and Adaptive CC across 4 independent scene profiles."""
+    cols, rows = 200, 56
+    full_cap = (rows * cols) / 8.0
+    lut_map = np.zeros(128, dtype=np.uint8)
+    for idx, ch in enumerate(mapper.DEFAULT_PALETTE):
+        lut_map[ord(ch)] = idx
+
+    profiles = ["dark_low_motion", "high_texture_motion", "terminal_ui_screen", "geometric_high_contrast"]
+    out = {}
+
+    for prof in profiles:
+        seq = _generate_scene_frames(prof, frames=48, cols=cols, rows=rows)
+        rng = np.random.default_rng(600)
+        c_chi2, n_chi2, a_chi2 = [], [], []
+        n_flicker, a_flicker, c_flicker = [], [], []
+        a_caps = []
+        prev_c = prev_n = prev_a = None
+        prev_shown = None
+        codec_bit_errors = 0
+        codec_total_bits = 0
+
+        for fi, (gray, bgr) in enumerate(seq):
+            clean_idx = mapper.gray_to_indices(gray)
+            bg_mask = clean_idx <= 1
+
+            # Naive CC
+            nbits = rng.integers(0, 2, size=clean_idx.size, dtype=np.uint8)
+            naive_idx = ((clean_idx.ravel() & 0xFE) | nbits).reshape(clean_idx.shape)
+
+            # Adaptive CC (idx > 1)
+            active_mask = clean_idx > 1
+            n_active = int(np.sum(active_mask))
+            abits = rng.integers(0, 2, size=n_active, dtype=np.uint8)
+            adapt_idx = clean_idx.copy()
+            adapt_idx[active_mask] = (adapt_idx[active_mask] & 0xFE) | abits
+
+            # Verify Adaptive CC survives codec.py at tolerance=16
+            fb = np.empty((rows, cols, 4), dtype=np.uint8)
+            fb[:, :, 0] = mapper._byte_lut[adapt_idx]
+            fb[:, :, 1:] = bgr[:, :, ::-1]
+            _, shown = encode_frame(fb, prev_shown, fi, level=3, tolerance=16)
+            prev_shown = shown
+            dec_lut = lut_map[shown[:, :, 0].ravel()]
+            dec_bits = dec_lut[dec_lut > 1] & 1
+            codec_bit_errors += int(np.sum(dec_bits != abits))
+            codec_total_bits += n_active
+
+            c_chi2.append(chi_square_parity(clean_idx, mapper._n)[0])
+            n_chi2.append(chi_square_parity(naive_idx, mapper._n)[0])
+            a_chi2.append(chi_square_parity(adapt_idx, mapper._n)[0])
+            a_caps.append(n_active / 8.0)
+
+            if prev_c is not None:
+                static_bg = bg_mask & (prev_c <= 1)
+                sb = int(np.sum(static_bg))
+                if sb > 0:
+                    c_flicker.append(float(np.sum(clean_idx[static_bg] != prev_c[static_bg])) / sb)
+                    n_flicker.append(float(np.sum(naive_idx[static_bg] != prev_n[static_bg])) / sb)
+                    a_flicker.append(float(np.sum(adapt_idx[static_bg] != prev_a[static_bg])) / sb)
+
+            prev_c, prev_n, prev_a = clean_idx, naive_idx, adapt_idx
+
+        out[prof] = {
+            "clean_pov_chi2": round(float(np.mean(c_chi2)), 2),
+            "naive_cc_pov_chi2": round(float(np.mean(n_chi2)), 2),
+            "adaptive_cc_pov_chi2": round(float(np.mean(a_chi2)), 2),
+            "clean_bg_flicker_pct": round(float(np.mean(c_flicker)) * 100.0, 2) if c_flicker else 0.0,
+            "naive_bg_flicker_pct": round(float(np.mean(n_flicker)) * 100.0, 2) if n_flicker else 0.0,
+            "adaptive_bg_flicker_pct": round(float(np.mean(a_flicker)) * 100.0, 2) if a_flicker else 0.0,
+            "adaptive_capacity_B_frame": round(float(np.mean(a_caps)), 2),
+            "adaptive_capacity_retention_pct": round((float(np.mean(a_caps)) / full_cap) * 100.0, 1),
+            "adaptive_cc_codec_tol16_ber": round(codec_bit_errors / max(codec_total_bits, 1), 6),
+        }
+    return out
+
+
 def main() -> None:
     video_path = ensure_test_video(ROOT / "videos" / "benchmark_scene.mp4")
     mapper = AsciiMapper()
@@ -388,6 +508,7 @@ def main() -> None:
         "exp2_codec_survival": exp2_codec_survival(video_path, mapper),
         "exp3_steganalysis_and_adaptive_cc": exp3_steganalysis_and_adaptive_cc(video_path, mapper),
         "exp4_defend_countermeasures": exp4_defend_countermeasures(video_path, mapper),
+        "exp5_multi_scene_validation": exp5_multi_scene_validation(mapper),
     }
 
     out_path = ROOT / "benchmarks" / "results.json"

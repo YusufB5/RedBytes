@@ -30,7 +30,7 @@ jobs:
 
       - name: Compile-check Python modules
         run: |
-          python -m py_compile engine.py codec.py stream_server.py decode_cc.py decode_zw.py benchmarks/run_benchmarks.py
+          python -m py_compile engine.py codec.py stream_server.py decode_cc.py decode_zw.py braille_cc.py benchmarks/run_benchmarks.py benchmarks/glyph_analysis.py
 
       - name: Run automated unit tests
         run: |

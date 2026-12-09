@@ -40,10 +40,13 @@ flowchart LR
 #### Key Experimental Findings (`benchmarks/results.json`)
 - **Steganalysis (PoV $\chi^2$ & Background Flicker):** Naive CC collapses Pair-of-Values $\chi^2$ from `6591.87` (clean) to `18.21` and induces `50.08%` static-background flicker (`' '` ↔ ``'`'``). **Adaptive CC** (`--CC-adaptive`) restores PoV $\chi^2$ to `6079.25` and eliminates background flicker (`0.09%`, identical to clean).
 - **Codec Side Channel:** Full-rate CC reduces `codec.py` compression from `4.27×` (clean) to `3.11×` (`+36.99%` wire inflation), whereas sparse CC (`128 B/frame`) adds only `+4.98%`.
+- **Font-Calibrated Optical Density (`benchmarks/glyph_analysis.py`):** Rendering all 92 glyphs in `Courier New` reveals rank inversions ($\rho = 0.8801$); font-calibrated density sorting cuts mean 46-pair ink-density delta by **9.4×** (`0.01095 → 0.00116`, SSIM `0.6680`).
+- **Multi-Scene Validation (`benchmarks/results.json`):** Across 4 independent scene profiles (`dark_low_motion`, `terminal_ui_screen`, `geometric_high_contrast`, `high_texture_motion`), Adaptive CC maintains **0.0000% BER** under lossy color compression (`tolerance=16`) and **0.00% background flicker** on all scenes with dark regions (while documenting the 100%-textured boundary condition).
+- **Cross-Surface Generalization (`braille_cc.py`):** Demonstrates the same printable-glyph parity primitive on Unicode Braille (`U+2800–U+28FF`) terminal telemetry charts — 100% surviving Zero-Width regex sanitization and fully neutralized by 1-bit dot-8 parity jitter.
 - **Active Defenses (`--defend`):**
-  - GP Blue-channel LSB masking (`& 0xFE`): **49.99% BER** at **75.8 µs/frame**.
-  - CC 1-bit random parity jitter: **50.06% BER** at **59.4 µs/frame**.
-  - ZW Unicode regex sanitization: **100.0% removal** at **1.14 ms/frame**.
+  - CC 1-bit random parity jitter: **50.06% BER** at **~60–68 µs/frame**.
+  - GP Blue-channel LSB masking (`& 0xFE`): **49.99% BER** at **~76–84 µs/frame**.
+  - ZW Unicode regex sanitization: **100.0% removal** at **~1.14–1.24 ms/frame**.
 
 ---
 
@@ -53,8 +56,10 @@ flowchart LR
 - `codec.py` / `codec.js` — Lossy-color, lossless-glyph adaptive WebSocket codec (`RAW` / `ZLIB` / `DELTA`).
 - `app.js` / `index.html` / `style.css` — Browser renderer, invisible DOM selection layer, and in-memory `Blob` extractor.
 - `decode_cc.py` — Offline CLI extractor for Character Camouflage frames (`samples/demo_cc_sample.txt`).
-- `decode_zw.py` — Offline CLI extractor for Zero-Width Unicode payloads (`samples/demo_zw_sample.txt`).
-- `benchmarks/run_benchmarks.py` — Reproducible experimental benchmark suite (`benchmarks/results.json`).
+- `braille_cc.py` — Cross-surface generalization PoC over Unicode Braille (`U+2800–U+28FF`) terminal telemetry charts.
+- `decode_zw.py` — Offline CLI extractor for comparative Zero-Width baseline (`samples/demo_zw_sample.txt`).
+- `benchmarks/run_benchmarks.py` — Reproducible 5-experiment benchmark suite (`benchmarks/results.json`).
+- `benchmarks/glyph_analysis.py` — 92-glyph ink-density and 46-pair SSIM analysis across monospace fonts (`benchmarks/glyph_metrics.json`).
 - `tests/test_redbytes.py` — Automated unit/integration tests (also run in `.github/workflows/ci.yml`).
 - `paper/redbytes_whitepaper.md` — Full technical whitepaper (Markdown).
 - `paper/redbytes_paper.tex` — arXiv-compatible two-column academic paper (LaTeX).
@@ -75,8 +80,11 @@ pip install -r requirements.txt
 # Decode a Character Camouflage (Adaptive CC) ASCII frame sample
 python decode_cc.py samples/demo_cc_sample.txt --adaptive
 
-# Decode a Zero-Width Unicode sample
-python decode_zw.py samples/demo_zw_sample.txt
+# Run the Unicode Braille (U+2800-U+28FF) printable-glyph parity generalization PoC
+python braille_cc.py
+
+# Measure 92-glyph ink density & 46-pair SSIM across system monospace fonts
+python benchmarks/glyph_analysis.py
 ```
 
 #### Run Automated Tests

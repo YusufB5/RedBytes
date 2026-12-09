@@ -16,6 +16,13 @@ from pathlib import Path
 
 import numpy as np
 
+from braille_cc import (
+    ZW_SANITIZER,
+    defend_braille_jitter,
+    embed_braille_cc,
+    extract_braille_cc,
+    render_braille_chart,
+)
 from codec import encode_frame
 from decode_cc import extract_cc_from_file
 from decode_zw import extract_zw_from_file
@@ -152,6 +159,24 @@ class TestRedBytesCore(unittest.TestCase):
                 self.assertGreater(zw_out.stat().st_size, 0)
             finally:
                 os.chdir(orig_cwd)
+
+    def test_braille_cc_generalization_and_defense(self):
+        """Braille printable-glyph parity survives ZW sanitization and is neutralized by jitter."""
+        chart = render_braille_chart(60, 12, phase=0.4)
+        secret = b"BrailleGeneralizationOK!"
+        stego, embedded_bits = embed_braille_cc(chart, secret, "braille.txt")
+        self.assertGreaterEqual(embedded_bits, len(secret) * 8)
+
+        # Must survive standard Zero-Width Unicode sanitizer untouched
+        sanitized = ZW_SANITIZER.sub("", stego)
+        fname, recovered = extract_braille_cc(sanitized)
+        self.assertEqual(fname, "braille.txt")
+        self.assertEqual(recovered, secret)
+
+        # Active 1-bit dot-8 parity jitter destroys the header
+        defended = defend_braille_jitter(stego, seed=99)
+        def_fname, _ = extract_braille_cc(defended)
+        self.assertIsNone(def_fname)
 
 
 if __name__ == "__main__":

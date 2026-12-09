@@ -1,5 +1,5 @@
 [
     { "video": "videos/benchmark_scene.mp4", "mode": 3, "cols": 200, "vol": 0, "CC_adaptive": true },
-    { "video": "videos/benchmark_scene.mp4", "mode": 5, "pixel": true, "cols": 450, "vol": 0, "GP": true },
-    { "video": "videos/benchmark_scene.mp4", "mode": 1, "cols": 200, "vol": 0, "ZW": true }
+    { "video": "videos/benchmark_scene.mp4", "mode": 3, "cols": 200, "vol": 0, "CC": true },
+    { "video": "videos/benchmark_scene.mp4", "mode": 3, "cols": 200, "vol": 0, "CC_adaptive": true, "defend": true }
 ]

@@ -897,13 +897,13 @@ if __name__ == "__main__":
     render.add_argument("--puzzles", type=int, default=4, help="Group ASCII characters into NxN blocks for particle effects")
 
     # ── Steganography & Defense ──
-    stego = parser.add_argument_group('\033[35mSteganography & Defense\033[0m')
-    stego.add_argument("--GP", action="store_true", default=False, help="Ghost Pixels: Enable Blue-channel LSB steganography in pixel mode")
-    stego.add_argument("--CC", action="store_true", default=False, help="Character Camouflage: Enable LUT parity steganography in ASCII mode")
-    stego.add_argument("--CC-adaptive", action="store_true", default=False, dest="CC_adaptive", help="Adaptive CC: Skip homogeneous background cells (index <= 1) to eliminate flicker")
-    stego.add_argument("--ZW", action="store_true", default=False, help="Zero-Width Stego: Embed payload via invisible Unicode chars in Mode 1")
+    stego = parser.add_argument_group('\033[35mCharacter Camouflage, Baselines & Defense\033[0m')
+    stego.add_argument("--CC-adaptive", action="store_true", default=False, dest="CC_adaptive", help="[Primary] Adaptive CC: Skip homogeneous background cells (index <= 1) to eliminate flicker")
+    stego.add_argument("--CC", action="store_true", default=False, help="[Primary] Character Camouflage: 92-glyph LUT parity modulation in ASCII mode")
+    stego.add_argument("--GP", action="store_true", default=False, help="[Baseline] Ghost Pixels: Blue-channel LSB steganography in raw pixel mode")
+    stego.add_argument("--ZW", action="store_true", default=False, help="[Baseline] Zero-Width Stego: Invisible Unicode chars in Mode 1")
     stego.add_argument("--payload", metavar="FILE", default="payload.txt", help="Custom payload file to embed (default: payload.txt, fallback: built-in verify.txt)")
-    stego.add_argument("--defend", action="store_true", default=False, help="Anti-Stego: Neutralize GP (LSB mask), CC (parity jitter), and ZW (strip)")
+    stego.add_argument("--defend", action="store_true", default=False, help="Anti-Stego: Neutralize CC (parity jitter), GP (LSB mask), and ZW (strip)")
 
     # ── Playback ──
     playback = parser.add_argument_group('\033[33mPlayback\033[0m')
